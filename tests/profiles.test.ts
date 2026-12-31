@@ -17,6 +17,21 @@ function put(root: string, path: string, text: string) {
   return file;
 }
 describe("T01 — deliberate, local, repeatable setup", () => {
+  it("sets a five-second timeout on every Sidecar hook for all three clients", () => {
+    const x = workspace();
+    const profile = join(x.root, "profile");
+    profilePlan([...clients], profile, x.home, dist, "read").commit();
+    for (const file of [".codex/hooks.json", ".claude/settings.json"]) {
+      const { hooks } = parse(read(join(profile, file)));
+      for (const event of ["SessionStart", "UserPromptSubmit", "PreCompact"]) {
+        expect(hooks[event]).toMatchObject([{ hooks: [{ timeout: 5 }] }]);
+      }
+    }
+    const ag = parse(read(join(profile, ".gemini/config/hooks.json")))["memory-sidecar"];
+    for (const event of ["SessionStart", "PreInvocation"]) {
+      expect(ag[event]).toMatchObject([{ timeout: 5 }]);
+    }
+  });
   it("preserves existing TOML, JSONC, comments, disabled choices, unrelated registrations and human permissions", async () => {
     const x = workspace(),
       profile = join(x.root, "隔離 ユーザー");

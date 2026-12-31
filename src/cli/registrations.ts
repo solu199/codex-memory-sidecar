@@ -38,7 +38,7 @@ export function registrations(home: string, dist: string, access: "read" | "writ
             return '"' + v.replaceAll("\\", "\\\\") + '"';
           })
           .join(" ");
-      const handler = { type: "command", command, timeout: 2 };
+      const handler = { type: "command", command, timeout: 5 };
       const ag = client === "antigravity";
       const events = ag
         ? ["SessionStart", "PreInvocation"]
