@@ -1,12 +1,6 @@
 import { z } from "zod";
-import {
-  kinds,
-  idPattern,
-  revisionPattern,
-  contextPattern,
-  ensure,
-  Fault,
-} from "../core/protocol.js";
+import { kinds, idPattern, revisionPattern, ensure, Fault } from "../core/protocol.js";
+import { scopeFields } from "./schema.js";
 import { containsLikelySecret } from "../secret-detection.js";
 
 const line = z
@@ -50,30 +44,56 @@ const edit = z.discriminatedUnion("op", [
 ]);
 const brief = line.refine((v) => Buffer.byteLength(v) <= 144);
 export const applySchema = z.strictObject({
-  context: z.string().regex(contextPattern).optional(),
-  workspace_path: line.optional(),
-  request_id: request.optional(),
+  ...scopeFields,
+  request_id: request
+    .optional()
+    .describe("同じ変更の再送では同じ値を使う。別の変更には新しい値を使う。"),
   action: z.enum(["create", "update", "merge", "retire", "verify", "handoff"]),
   scope: z.enum(["project", "shared"]).optional(),
-  reason: line.optional(),
+  reason: line
+    .optional()
+    .describe("handoff 以外で必須。review へ移す場合は保留の理由と次の確認点。"),
   id: id.optional(),
-  revision: revision.optional(),
+  revision: revision.optional().describe("既存ノートは同じ接続で memory_read した全文の版。"),
   title: line.optional(),
   kind: kind.optional(),
-  body: body.optional(),
-  sources: strings.optional(),
-  edits: z.array(edit).min(1).optional(),
-  ensure_id: z.literal(true).optional(),
-  others: z.array(z.strictObject({ id, revision })).min(1).optional(),
+  body: body.optional().describe("create は title、kind と H1 を含めない本文を指定。"),
+  sources: strings
+    .optional()
+    .describe("作成・撤回の出典。相対パス、文書.md#見出し、原則なら同じ範囲の事例 note:n_… 等。"),
+  edits: z
+    .array(edit)
+    .min(1)
+    .optional()
+    .describe(
+      "update、merge は一意な置換、節への追記、属性差分。保留は frontmatter.set.memory_status を review にする。",
+    ),
+  ensure_id: z
+    .literal(true)
+    .optional()
+    .describe("update で初回 ID だけを付けるときに edits の代わりに指定。"),
+  others: z
+    .array(z.strictObject({ id, revision }))
+    .min(1)
+    .optional()
+    .describe("merge で id に統合する元ノート。全件を事前に全文取得。"),
   done: brief.optional(),
   unknown: brief.optional(),
   next: brief.optional(),
   until: line.optional(),
-  withdraw: request.optional(),
+  withdraw: request
+    .optional()
+    .describe(
+      "明示された handoff の取り下げ。done、unknown、next の代わりに元の request_id を指定。",
+    ),
 });
 export type Apply = z.infer<typeof applySchema>;
 export type Edit = z.infer<typeof edit>;
 
+function sensitive(input: unknown): boolean {
+  if (typeof input === "string") return containsLikelySecret(input);
+  return input !== null && typeof input === "object" && Object.values(input).some(sensitive);
+}
 export function validateApply(data: unknown): Apply {
   const result = applySchema.safeParse(data);
   if (!result.success) throw new Fault("rejected", "入力の形式、項目と長さを確認してください。");
@@ -98,7 +118,7 @@ export function validateApply(data: unknown): Apply {
     Object.keys(a).every((k) => fields.includes(k)),
     "操作に対応しない項目があります。",
   );
-  ensure(!containsLikelySecret(JSON.stringify(a)), "秘密候補は記録できません。");
+  ensure(!sensitive(a), "秘密候補は記録できません。");
   if (a.action === "handoff") {
     ensure(
       a.withdraw || (a.done && a.unknown && a.next),

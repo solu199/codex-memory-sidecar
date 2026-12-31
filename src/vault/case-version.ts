@@ -12,7 +12,8 @@ export async function caseVersion(n: Note) {
     T = Y.EVENT_ID;
   const events = Y.parseEvents(src, { maxDepth: 24 });
   const root = events[1];
-  if (root?.type !== T.MAPPING || root.style !== Y.COLLECTION_STYLE.BLOCK) return n.revision;
+  if (root?.type !== T.MAPPING) return n.revision;
+  const flow = root.style === Y.COLLECTION_STYLE.FLOW;
   const spans: [number, number][] = [];
   for (let i = 2; i < events.length; ) {
     const k = events[i++];
@@ -31,19 +32,35 @@ export async function caseVersion(n: Note) {
     }
     if (key !== "aliases" && key !== "tags") continue;
     if (value.type !== T.SEQUENCE || depth) return n.revision;
-    const start = src.lastIndexOf("\n", k.valueStart - 1) + 1;
-    if (!/^[ \t]*["']?$/.test(src.slice(start, k.valueStart))) return n.revision;
+    const start = flow
+      ? k.valueStart - Number(k.style !== Y.SCALAR_STYLE.PLAIN)
+      : src.lastIndexOf("\n", k.valueStart - 1) + 1;
+    if (flow) {
+      if (value.style !== Y.COLLECTION_STYLE.FLOW || !/[{,]\s*$/.test(src.slice(0, start)))
+        return n.revision;
+    } else if (!/^[ \t]*["']?$/.test(src.slice(start, k.valueStart))) return n.revision;
     if (value.style === Y.COLLECTION_STYLE.FLOW) {
       const rest = src.slice(last === value.start ? last + 1 : last);
       const end = /^["']?[\s,]*(?:(?:#[^\n]*\n)[\s,]*)*\]/.exec(rest);
       if (!end) return n.revision;
       last = src.length - rest.length + end[0].length;
     }
+    if (flow) {
+      spans.push([start, last]);
+      continue;
+    }
     const nl = src.indexOf("\n", last);
     spans.push([start, nl < 0 ? src.length : nl + 1]);
   }
   let comparison = src;
-  for (const [a, b] of spans.reverse()) comparison = comparison.slice(0, a) + comparison.slice(b);
+  for (const [a, b] of spans.reverse()) {
+    const before = comparison.slice(0, a),
+      after = comparison.slice(b);
+    if (!flow) comparison = before + after;
+    else if (/^\s*,/.test(after)) comparison = before + after.replace(/^\s*,\s*/, "");
+    else if (/^\s*}/.test(after)) comparison = before.replace(/,\s*$/, "") + after;
+    else return n.revision;
+  }
   const offset = n.text.indexOf("\n") + 1;
   return "rev_" + digest(n.text.slice(0, offset) + comparison + n.text.slice(offset + src.length));
 }

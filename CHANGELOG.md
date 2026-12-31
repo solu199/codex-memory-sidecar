@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+### Memory Sidecar v1
+
+- 専用 Obsidian Vault の Markdown を原本にし、3製品で同じ記憶を使えるようにした。新規の導入先を用意し、旧版のデータは読み込まない。
+- 個人用 Hook、MCP の読取3ツールと変更1ツール、5つの共通スキルを追加した。製品ごとに読取専用を選べる。
+- コード、Markdown の見出し、引用元の事例に基づく鮮度を表示する。訂正、統合、撤回、保留、検証と短期の引き継ぎを扱う。
+- 分離 Git で人の保存と AI の変更を区別し、変更番号単位の取り消しを別の作業ツリーで試せるようにした。
+- `npm run benchmark` で200ノートの起動・無出力・一覧取得を測定できる。
+
+## 旧 0.x 系の未公開変更
+
+以下は旧版の開発記録。現行版の操作は [README](README.md) を参照。
+
 ### 追加
 
 - Dashboard shell を React/Vite 製のローカルWebアプリへ分離し、`dist/dashboard-app` を `/dashboard-assets/` から配信する構成に変更。

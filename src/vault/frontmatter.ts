@@ -44,7 +44,13 @@ function scalarItem(item: unknown): Span {
   const [from, to] = range(item);
   return { from, to, value: item.value };
 }
-function sequencePatches(src: string, seq: YAMLSeq, next: string[], eol: string): Patch[] {
+function sequencePatches(
+  src: string,
+  seq: YAMLSeq,
+  next: string[],
+  eol: string,
+  removeKey = false,
+): Patch[] {
   const [from, to] = range(seq);
   const old = seq.items.map(scalarItem);
   const byValue = new Map(old.map((item) => [item.value, item]));
@@ -93,7 +99,8 @@ function sequencePatches(src: string, seq: YAMLSeq, next: string[], eol: string)
     for (const [i, r] of rows.entries()) {
       if (next.includes(r.value)) continue;
       const comment = r.tail.includes("#") ? r.lead.split("-")[0] + r.tail.trimStart() : "";
-      const empty = !next.length && i === 0 ? r.lead.split("-")[0] + "  []" + eol : "";
+      const empty =
+        !removeKey && !next.length && i === 0 ? r.lead.split("-")[0] + "  []" + eol : "";
       changes.push({ from: r.start, to: r.end, insert: empty + comment });
     }
     const at = rows.at(-1)!.end;
@@ -159,13 +166,32 @@ export function patchFront(src: string, before: Meta, after: Meta, eol: string) 
     }
     if (!Object.hasOwn(after, k)) {
       if (!flow) {
-        ensure(isScalar(value) && !src.slice(key.from, to).includes("\n"), unsafe);
-        const tail = src.slice(to, end);
-        changes.push({
-          from: lineStart(src, key.from),
-          to: end,
-          insert: tail.includes("#") ? indent + tail.trimStart() : "",
-        });
+        const begin = lineStart(src, key.from);
+        if (isSeq(value) && !value.flow) {
+          // A change to an external-only source drops old local verification
+          // values. Keep comments on the key, items and intervening lines.
+          ensure(k === "memory_verified_blobs" || k === "memory_review", unsafe);
+          const comments = sequencePatches(src, value, [], eol, true);
+          const keyEnd = lineEnd(src, key.to);
+          const header = src.slice(key.to, keyEnd);
+          const mark = header.indexOf("#");
+          changes.push(
+            { from: begin, to: keyEnd, insert: mark < 0 ? "" : indent + header.slice(mark) },
+            ...comments,
+          );
+        } else {
+          ensure(isScalar(value) || (isSeq(value) && value.flow), unsafe);
+          const block =
+            isScalar(value) && (value.type === "BLOCK_LITERAL" || value.type === "BLOCK_FOLDED");
+          ensure(block || !src.slice(key.from, to).includes("\n"), unsafe);
+          const tail = block ? src.slice(key.to, lineEnd(src, key.to)) : src.slice(to, end);
+          const mark = tail.indexOf("#");
+          changes.push({
+            from: begin,
+            to: from === end ? lineEnd(src, from) : end,
+            insert: mark < 0 ? "" : indent + tail.slice(mark),
+          });
+        }
       }
       continue;
     }
@@ -174,7 +200,12 @@ export function patchFront(src: string, before: Meta, after: Meta, eol: string) 
       changes.push(...sequencePatches(src, value, after[k] as string[], eol));
     } else {
       ensure(isScalar(value) && !src.slice(from, to).includes("\n"), unsafe);
-      changes.push({ from, to, insert: encode(after[k], value.type) });
+      const insert = encode(after[k], value.type);
+      changes.push({
+        from,
+        to,
+        insert: from === to ? " " + insert + (src[to] === "#" ? " " : "") : insert,
+      });
     }
   }
   if (flow && map) {

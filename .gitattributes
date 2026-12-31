@@ -2,3 +2,5 @@ src/** text eol=lf
 tests/** text eol=lf
 scripts/*.mjs text eol=lf
 package*.json text eol=lf
+skills/** text eol=lf
+vitest.config.ts text eol=lf

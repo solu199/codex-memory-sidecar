@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ensure, Fault } from "../core/protocol.js";
@@ -37,6 +38,9 @@ export function commitFiles(c: Config, scope: string, files: FileEdit[], message
     paths.length && new Set(paths).size === paths.length && paths.every((p) => managed(scope, p)),
     "対象ファイルの指定が不正です。",
   );
+  const modified = files.filter((f) => f.before !== null && f.after !== null).map((f) => f.path);
+  // Re-read tracked content even if the index stat cache says "clean".
+  pathsCommand(c, ["add", "--renormalize"], modified);
   pathsCommand(c, ["add", "--intent-to-add"], added);
   pathsCommand(c, ["commit", "--only", "--quiet", "-m", message], paths);
   const commit = head(c);
@@ -83,20 +87,41 @@ export function humanChanges(c: Config, scope: string) {
       scope,
     ]),
   );
-  const changes: FileEdit[] = [];
+  // Sync clients may restore both size and mtime. Git on Windows can then
+  // omit a save from status. Compare the raw bytes with the tracked blob
+  // only in this scope. A preview must leave the index untouched.
+  const candidates = new Map<
+    string,
+    { path: string; oid?: string; added?: boolean; deleted?: boolean }
+  >();
+  for (const row of split0(vaultGit(c, ["ls-files", "--stage", "-z", "--", scope]))) {
+    const match = /^100(?:644|755) ([a-f0-9]{40}|[a-f0-9]{64}) 0\t(.+)$/.exec(row);
+    if (match) candidates.set(match[2], { path: match[2], oid: match[1] });
+  }
   for (const entry of entries) {
     const path = entry.slice(3);
     if (entry[0] !== " " && entry[0] !== "?")
       throw new Fault("conflict", "対象内のステージ済み差分を先に確認してください。");
+    candidates.set(path, { path, added: entry.startsWith("??"), deleted: entry.startsWith(" D") });
+  }
+  const changes: FileEdit[] = [];
+  for (const { path, oid, added, deleted } of candidates.values()) {
     if (!managed(scope, path)) continue;
-    if (entry.startsWith(" D")) {
+    if (deleted) {
       changes.push({ path, before: "", after: null });
       continue;
     }
     try {
       const text = original(c.vault_path, scope, path);
       if (text === null) throw new Fault("changed", "人の編集を再読してください。");
-      changes.push({ path, before: entry.startsWith("??") ? null : "", after: text });
+      if (oid) {
+        const object = createHash(oid.length === 40 ? "sha1" : "sha256")
+          .update("blob " + Buffer.byteLength(text) + "\0")
+          .update(text)
+          .digest("hex");
+        if (object === oid) continue;
+      }
+      changes.push({ path, before: added ? null : "", after: text });
     } catch (err) {
       if (!(err instanceof Fault && err.status === "rejected")) throw err;
       // Symlinks, non-text or sensitive human notes never enter the history.

@@ -26,11 +26,8 @@ export function* walk(root: string, relative: string): Generator<string> {
     else if (child.isFile() && /\.md$/i.test(child.name)) yield name;
   }
 }
-function fileStamp(
-  path: string,
-  stat: { mtimeMs: number; ctimeMs: number; size: number; ino: number },
-) {
-  return [path, stat.size, stat.mtimeMs, stat.ctimeMs, stat.ino].join("\0");
+function fileStamp(path: string, stat: import("node:fs").BigIntStats) {
+  return [path, stat.size, stat.mtimeNs, stat.ctimeNs, stat.ino, stat.nlink, stat.mode].join("\0");
 }
 export function vaultStamp(b: Binding) {
   const root = b.settings.config.vault_path,
@@ -38,11 +35,11 @@ export function vaultStamp(b: Binding) {
   for (const scope of scopeNames(b)) {
     if (!plainDirectory(root, ...scope.split("/"), "Notes")) unavailable();
     for (const path of walk(root, scope + "/Notes"))
-      entries.push(fileStamp(path, lstatSync(join(root, path))));
+      entries.push(fileStamp(path, lstatSync(join(root, path), { bigint: true })));
   }
   return hash(entries.sort().join("\0"));
 }
-export async function scan(b: Binding): Promise<Catalog> {
+export async function scan(b: Binding, stamps = b.client === "antigravity"): Promise<Catalog> {
   const root = b.settings.config.vault_path;
   const skipped = { invalid: 0, duplicate: 0, sensitive: 0, unreadable: 0 };
   const entries: string[] = [];
@@ -56,9 +53,9 @@ export async function scan(b: Binding): Promise<Catalog> {
       let bytes: Buffer;
       try {
         const file = join(root, path);
-        const entry = lstatSync(file);
-        if (b.client === "antigravity") entries.push(fileStamp(path, entry));
-        if (!entry.isFile() || entry.nlink > 1) {
+        const entry = lstatSync(file, { bigint: true });
+        if (stamps) entries.push(fileStamp(path, entry));
+        if (!entry.isFile() || entry.nlink > 1n) {
           uncertain.add(scope);
           skipped.unreadable++;
           continue;

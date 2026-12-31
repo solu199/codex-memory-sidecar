@@ -161,7 +161,9 @@ export async function parseNote(scope: string, path: string, text: string): Prom
   const id = meta.memory_id;
   const topic = meta.memory_topic;
   // Obsidian users may clear the status before removing its old explanation.
-  const review = status === "review" ? meta.memory_review : undefined;
+  const reason = status === "review" ? meta.memory_review : undefined;
+  const review =
+    reason === null || (typeof reason === "string" && !reason.trim()) ? undefined : reason;
   const aliases = meta.aliases === undefined ? [] : meta.aliases;
   const sources = meta.memory_sources === undefined ? [] : meta.memory_sources;
   const tags = meta.tags === undefined ? [] : meta.tags;

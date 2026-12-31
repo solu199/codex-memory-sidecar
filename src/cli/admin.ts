@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { basename, join, resolve } from "node:path";
@@ -30,6 +31,7 @@ import {
 } from "../state/config.js";
 import { exclusive, writeJson } from "../state/files.js";
 import { expireSessions, getSession } from "../state/session.js";
+import { profilePlan, readTools } from "./profiles.js";
 import { registrations } from "./registrations.js";
 
 export interface Options {
@@ -38,6 +40,8 @@ export interface Options {
   vault?: string;
   project?: string;
   clients?: string;
+  profile?: string;
+  access?: string;
   "default-branch"?: string;
   "shared-read"?: boolean;
   "shared-write"?: boolean;
@@ -69,6 +73,42 @@ function emptyDir(p: string) {
   return !lstatSync(p, { throwIfNoEntry: false }) || readdirSync(p).length === 0;
 }
 export async function setup(opt: Options, dist: string) {
+  if (!opt.profile) {
+    ensure(
+      opt.clients === undefined && opt.access === undefined,
+      "製品を指定する場合は --profile と --clients が必要です。",
+    );
+    return initialize(opt, dist);
+  }
+  const selected = selectedClients(opt.clients);
+  ensure(
+    opt.clients !== undefined && selected.length > 0,
+    "導入する製品を --clients で指定してください。",
+  );
+  const access = opt.access ?? "read";
+  ensure(access === "read" || access === "write", "--access は read または write です。");
+  const home = plannedDir(opt.home);
+  const proposed = profilePlan(selected, opt.profile, home, dist, access);
+  const storage = await initialize(opt, dist, access);
+  if (opt.yes && proposed.changed)
+    await exclusive(join(home, "settings.lock"), () => proposed.commit());
+  const registrations = Object.fromEntries(
+    selected.map((client) => [client, storage.registrations[client]]),
+  );
+  return {
+    ...storage,
+    registrations,
+    status: !opt.yes
+      ? "preview"
+      : proposed.changed || storage.status === "applied"
+        ? "applied"
+        : "unchanged",
+    personal_settings: opt.yes ? "selected_clients" : "preview_only",
+    profiles: proposed.summary,
+    next: "製品で Hook のコマンドと信頼状態を確認し、読取と変更の許可を個別に選んでください。",
+  };
+}
+async function initialize(opt: Options, dist: string, access: "read" | "write" = "read") {
   const home = plannedDir(opt.home);
   const current = existsSync(configFile(home)) ? settings(home) : undefined;
   const vault = opt.vault ? plannedDir(opt.vault) : current?.config.vault_path;
@@ -84,12 +124,18 @@ export async function setup(opt: Options, dist: string) {
   };
   const config = current?.config ?? initial;
   validate(config);
-  const definitions = registrations(home, dist);
+  const definitions = registrations(home, dist, access);
   const details = {
     home,
     vault,
     git_dir: config.git_dir,
     registrations: definitions,
+    access,
+    permissions: {
+      read: readTools,
+      write: access === "write" ? ["memory_apply"] : [],
+      automatic_approval: false,
+    },
     personal_settings: "preview_only",
   };
   if (current) {
@@ -220,12 +266,18 @@ export async function bind(command: "bind" | "unbind", path: string, opt: Option
     if (!removing) prepareScope(config, "Projects/" + project.id, true);
     writeJson(configFile(home), next);
     expireSessions(settings(home), Date.now());
+    // The epoch already invalidates them, including during concurrent reads.
+    const index = join(home, "hook-index");
+    if (plainDirectory(home, "hook-index"))
+      for (const item of readdirSync(index)) {
+        if (item.startsWith(project.id + "-") && /^[a-z0-9-]+-[0-9a-f]{20}\.json$/.test(item))
+          rmSync(join(index, item), { force: true });
+      }
     return { status: "applied", ...details };
   });
 }
 
-// Credentials and host profiles are outside this checkpoint. Distinguish
-// the generated registration from a Hook and a correlated read we observed.
+// A registration alone does not establish that a client invoked the Hook.
 function diagnostics(s: Settings) {
   const now = Date.now();
   const hooked = new Set<Client>(),
@@ -276,6 +328,6 @@ export function doctor(home: string) {
     projects,
     registration: projects.length ? "bound" : "unbound",
     clients: diagnostics(s),
-    tools: ["memory_recall", "memory_search", "memory_read"],
+    tools: [...readTools, "memory_apply"],
   };
 }

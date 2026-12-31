@@ -8,7 +8,7 @@ import { lookup, locate } from "../scope/binding.js";
 import { settings } from "../state/config.js";
 import { forgetSession, getSession, inSession, newSession, saveSession } from "../state/session.js";
 import { sourceStamp } from "../core/sources.js";
-import { catalogFor } from "../core/freshness.js";
+import { hookCatalog } from "./catalog.js";
 import { handoffStamp, handoffList } from "../vault/handoff.js";
 import { readable } from "../state/pending.js";
 import { vaultStamp } from "../vault/scan.js";
@@ -95,7 +95,7 @@ export async function handleHook(home: string, client: Client, input: unknown, n
           ? { ...prior, context: token() }
           : prior;
     session.location = b.location;
-    const view = await catalogFor(b, now);
+    const view = await hookCatalog(b, now);
     const ranked = select(view.notes, now, { task: event.prompt });
     const supplement =
       !!renew || (ag && name === "PreInvocation" && event.num === 0 && session.task !== task);

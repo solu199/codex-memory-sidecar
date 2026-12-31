@@ -158,6 +158,9 @@ export async function publish(s: Settings, batch: Batch, observe?: WriteObserver
       rmSync(path);
       throw error;
     }
-    throw new Fault("recovery_required", "確定を確認できません。未完了の変更を調べてください。");
+    // Keep the failing operation for local diagnostics, never in MCP output.
+    throw new Fault("recovery_required", "確定を確認できません。未完了の変更を調べてください。", {
+      cause: error,
+    });
   }
 }

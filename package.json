@@ -1,6 +1,6 @@
 {
   "name": "codex-memory-sidecar",
-  "version": "1.0.0-alpha.1",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Shared local Markdown memory for Codex, Claude Code and Antigravity.",
@@ -12,10 +12,12 @@
   },
   "files": [
     "dist",
+    "skills",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
+    "benchmark": "npm run build && node scripts/benchmark.mjs",
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "pretest": "npm run build",
@@ -33,6 +35,14 @@
     "yaml": "2.9.1",
     "zod": "4.6.7"
   },
+  "bundleDependencies": [
+    "@modelcontextprotocol/server",
+    "js-yaml",
+    "jsonc-parser",
+    "toml-eslint-parser",
+    "yaml",
+    "zod"
+  ],
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.0.0",

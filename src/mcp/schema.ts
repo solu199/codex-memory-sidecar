@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { contextPattern, idPattern, revisionPattern, kinds } from "../core/protocol.js";
 import { relativeSource } from "../scope/path.js";
-const common = {
+export const scopeFields = {
   context: z
     .string()
     .regex(contextPattern)
@@ -21,13 +21,13 @@ const paging = {
 const query = z.string().trim().min(1).max(8192);
 export const schemas = {
   memory_recall: z.strictObject({
-    ...common,
+    ...scopeFields,
     ...paging,
     task: query.optional(),
     paths: z.array(z.string().min(1).max(1024).refine(relativeSource)).min(1).max(5).optional(),
   }),
   memory_search: z.strictObject({
-    ...common,
+    ...scopeFields,
     ...paging,
     mode: z.enum(["lookup", "stale", "conflicts", "inventory"]).optional(),
     query: query.optional(),
@@ -35,7 +35,7 @@ export const schemas = {
     limit: z.number().int().min(1).max(10).optional(),
   }),
   memory_read: z.strictObject({
-    ...common,
+    ...scopeFields,
     id: z.string().regex(idPattern),
     revision: z.string().regex(revisionPattern).optional(),
     section: z.string().trim().min(1).max(1024).optional(),

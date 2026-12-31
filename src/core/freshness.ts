@@ -127,11 +127,15 @@ export function inspection(b: Binding, view: Catalog, now: number) {
   }
   return { assess, files };
 }
-export async function catalogFor(b: Binding, now: number) {
+export async function catalogFor(b: Binding, now: number, stamps?: boolean) {
   readable(b);
-  const view = await scan(b);
+  const view = await scan(b, stamps);
   const { assess, files } = inspection(b, view, now);
   for (const note of view.notes) if (!note.assessment) await assess(note);
   readable(b);
-  return { ...view, code: files.fingerprint() };
+  return {
+    ...view,
+    code: files.fingerprint(),
+    sourceDigest: stamps ? files.contents() : undefined,
+  };
 }

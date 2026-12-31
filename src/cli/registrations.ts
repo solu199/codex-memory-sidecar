@@ -2,8 +2,8 @@ import { join } from "node:path";
 import { clients, ensure } from "../core/protocol.js";
 import { slash } from "../scope/path.js";
 
-// A preview for isolated installs. This module never opens a host's settings.
-export function registrations(home: string, dist: string) {
+// Generate exact commands without opening any client settings.
+export function registrations(home: string, dist: string, access: "read" | "write" = "read") {
   const node = slash(process.execPath);
   const hook = slash(join(dist, "hook.js"));
   const mcp = slash(join(dist, "mcp.js"));
@@ -51,7 +51,10 @@ export function registrations(home: string, dist: string) {
         {
           targets: targets[client],
           hooks: ag ? { "memory-sidecar": hooks } : { hooks },
-          mcp: { command: node, args: [mcp, ...args] },
+          mcp: {
+            command: node,
+            args: [mcp, ...args, ...(access === "read" ? ["--read-only"] : [])],
+          },
         },
       ];
     }),

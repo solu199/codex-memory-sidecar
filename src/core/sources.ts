@@ -55,12 +55,13 @@ export function excerpt(obs: Observation, ref: LocalSource): Observation {
 
 // Never walk through a junction, symlink or nested project. Keep only a
 // metadata signature for the next Antigravity invocation, never source bodies.
-function inspectFile(root: string, path: string) {
+function inspectFile(root: string, path: string, parents?: Set<string>) {
   let file = root;
   try {
     const parts = path.split("/");
     for (const [i, name] of parts.entries()) {
       file = join(file, name);
+      if (i + 1 < parts.length && parents?.has(file)) continue;
       const st = lstatSync(file, { bigint: true, throwIfNoEntry: false });
       if (!st) return { stamp: "missing" };
       if (st.isSymbolicLink()) return { stamp: "unavailable" };
@@ -70,6 +71,7 @@ function inspectFile(root: string, path: string) {
       }
       if (!st.isDirectory() || lstatSync(join(file, ".git"), { throwIfNoEntry: false }))
         return { stamp: "unavailable" };
+      parents?.add(file);
     }
   } catch {
     /* Permission errors are not deletions. */
@@ -78,10 +80,11 @@ function inspectFile(root: string, path: string) {
 }
 export function sourceStamp(tree: string, paths: string[]) {
   const values: string[] = [];
+  const parents = new Set<string>();
   for (const path of paths) {
     const ref = source(path);
     if (ref.type !== "local" || ref.heading) return;
-    values.push(inspectFile(tree, path).stamp);
+    values.push(inspectFile(tree, path, parents).stamp);
   }
   return hash(values.join("\0"));
 }
@@ -105,6 +108,13 @@ export class SourceFiles {
       this.files.set(ref.path, entry);
     }
     return excerpt(entry.value, ref);
+  }
+  contents() {
+    return hash(
+      [...this.files.values()]
+        .map(({ value }) => (value.state === "ok" ? hash(value.text) : value.state))
+        .join("\0"),
+    );
   }
   fingerprint() {
     return {

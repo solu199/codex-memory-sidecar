@@ -28,8 +28,9 @@ export class Fault extends Error {
   constructor(
     readonly status: (typeof statuses)[number],
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
   }
 }
 export function ensure(ok: unknown, message: string): asserts ok {

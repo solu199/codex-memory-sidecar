@@ -90,20 +90,18 @@ export class ApplyService {
     const a = validateApply(input);
     const clock = () => time ?? Date.now();
     const start = this.reader.resolver.resolve(a, meta, clock());
-    if (!a.context && !start.session && !start.actor) unbound();
+    // A validated absolute fallback establishes the project for a new
+    // request. Changes to existing notes still need this server's full read.
+    if (!a.context && !a.workspace_path && !start.session && !start.actor) unbound();
     const { settings: s, project, location, client } = start.binding;
     const request_id = a.request_id ?? "req_" + randomBytes(6).toString("hex");
-    const key = hash(
-      JSON.stringify([
-        project.id,
-        location.common,
-        location.tree,
-        location.ref,
-        location.ref === "HEAD" ? location.commit : null,
-        client,
-        request_id,
-      ]),
-    );
+    // A retried long-term change belongs to a project even if another
+    // authorized client resumes it. Handoffs are worktree and branch local.
+    const target =
+      a.action === "handoff"
+        ? [location.tree, location.ref, location.ref === "HEAD" ? location.commit : null]
+        : [];
+    const key = hash(JSON.stringify([project.id, location.common, ...target, request_id]));
     const sign = signature(a);
     const resolve = () => {
       const scope = this.reader.resolver.resolve({ ...a, context: start.context }, meta, clock());

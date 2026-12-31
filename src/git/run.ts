@@ -53,10 +53,21 @@ export function gitBytes(cwd: string, args: string[], options: Options = {}) {
     stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
     maxBuffer: options.maxBuffer ?? 16 * 1024 * 1024,
   });
-  if (result.error) throw new Fault("unavailable", "Git を実行できません。");
+  if (result.error) {
+    const code = (result.error as NodeJS.ErrnoException).code;
+    throw new Fault("unavailable", "Git を実行できません。", {
+      cause: new Error("git: " + (code ?? "spawn")),
+    });
+  }
   if (result.status !== 0) {
     if (options.optional) return Buffer.alloc(0);
-    throw new Fault("unavailable", "Git の処理が完了しませんでした。");
+    // Redact paths, arguments and raw stderr even in a diagnostic cause.
+    const operation = args.find((s) => /^[a-z]+(?:-[a-z]+)*$/.test(s));
+    const detail =
+      "git " + (operation ?? "operation") + " exit " + (result.status ?? result.signal);
+    throw new Fault("unavailable", "Git の処理が完了しませんでした。", {
+      cause: new Error(detail),
+    });
   }
   return result.stdout;
 }

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { Fault, ensure } from "../core/protocol.js";
 import { cautions, oneHop, select } from "../core/select.js";
 import { clip } from "../core/text.js";
@@ -31,6 +32,18 @@ class Reads {
     const dependencies = all
       .filter((other) => oneHop(n, other))
       .map(({ id, path, text }) => ({ id, path, text }));
+    // A focused reread must not erase a prior complete read of these exact
+    // bytes. Conversely no number of partial reads proves full coverage.
+    const previous = this.get(scope, n.id, now);
+    if (
+      !complete &&
+      previous?.complete &&
+      previous.path === n.path &&
+      previous.text === n.text &&
+      previous.proof === n.assessment?.proof &&
+      isDeepStrictEqual(previous.dependencies, dependencies)
+    )
+      return;
     this.entries.delete(id);
     if (this.entries.size >= 256) this.entries.delete(this.entries.keys().next().value!);
     this.entries.set(id, {
@@ -120,6 +133,7 @@ export class ReadService {
       .filter((c) => oneHop(n, c.note) || oneHop(c.note, n) || match.conflicts.includes(c.note.id))
       .slice(0, 2)
       .map((c) => ({ id: c.note.id, title: clip(c.note.title, 240), warnings: cautions(c) }));
+    const exceptions = section(n.body, n.heads, "例外");
     const result = {
       status: "ok",
       context: scope.context,
@@ -142,9 +156,16 @@ export class ReadService {
       checks: checks(match),
       warnings: cautions(match),
       in_period: current(n, now),
-      exceptions: section(n.body, n.heads, "例外"),
+      exceptions: input.section === "例外" ? undefined : exceptions,
+      exceptions_omitted: false,
       related,
     };
+    // Do not duplicate a long exceptions section at the expense of the
+    // original. A short requested section remains usable in a large note.
+    if (result.exceptions && Buffer.byteLength(JSON.stringify(result)) > 65536) {
+      result.exceptions = undefined;
+      result.exceptions_omitted = true;
+    }
     if (Buffer.byteLength(JSON.stringify(result)) > 65_536)
       return {
         status: "too_large",

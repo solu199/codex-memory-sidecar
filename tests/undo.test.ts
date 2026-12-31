@@ -1,4 +1,11 @@
-import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  readdirSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { it, expect, describe } from "vitest";
 import { undo } from "../src/history/undo.js";
@@ -33,6 +40,32 @@ async function edited() {
   return { ...x, text, path, id, check };
 }
 describe("T08 — detached three-way undo", () => {
+  it("keeps a human edit with the exact old mtime and byte length as the undo base", async () => {
+    const x = await writing();
+    const id = "n_duty1111";
+    const file = "Projects/kite/Notes/当番.md";
+    const base = md(id, {}, "# 当番\r\n承認者は1人\r\n");
+    const path = x.write("当番.md", base);
+    const fixed = new Date("2020-02-01T00:00:00Z");
+    utimesSync(path, fixed, fixed);
+    await x.apply(create("別の希望"));
+    expect(x.vgit("show", "HEAD:" + file)).toContain("1人");
+    const human = base.replace("1人", "2人");
+    writeFileSync(path, human);
+    utimesSync(path, fixed, fixed);
+    const change = await x.apply({
+      ...(await x.target(id)),
+      action: "update",
+      reason: "担当の確認",
+      edits: [replace("2人", "3人")],
+    });
+    expect(x.vgit("log", "-1", "--format=%s", "HEAD^")).toBe("human: obsidian edits");
+    expect(x.vgit("show", "HEAD^:" + file)).toContain("2人");
+    expect(x.vgit("show", "HEAD:" + file)).toContain("3人");
+    await undo(x.home, String(change.change_id), false);
+    await undo(x.home, String(change.change_id), true);
+    expect(readFileSync(path, "utf8")).toBe(human);
+  }, 60000);
   it("previews before confirming, preserves later human lines, old records, staged B and Shared", async () => {
     const x = await edited();
     const line = "人が追記した行\n";

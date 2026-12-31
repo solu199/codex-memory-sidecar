@@ -21,7 +21,18 @@ describe("empty install and scope registration", () => {
     });
     expect(existsSync(x.home) || existsSync(x.vault)).toBe(false);
     expect(x.cli(...params, "--yes").info.status).toBe("applied");
+    expect(preview.info).toMatchObject({
+      access: "read",
+      permissions: {
+        read: ["memory_recall", "memory_search", "memory_read"],
+        write: [],
+        automatic_approval: false,
+      },
+    });
     const defs = preview.info.registrations;
+    for (const client of ["codex", "claude-code", "antigravity"]) {
+      expect(defs[client].mcp.args.at(-1)).toBe("--read-only");
+    }
     const cmd = defs.codex.hooks.hooks.SessionStart[0].hooks[0].command;
     if (process.platform === "win32") expect(cmd.startsWith("& '")).toBe(true);
     expect(cmd).toContain("/dist/hook.js");

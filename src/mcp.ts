@@ -8,6 +8,7 @@ import { ApplyService } from "./mcp/apply.js";
 import { applySchema } from "./mcp/apply-schema.js";
 import { ReadService } from "./mcp/reads.js";
 import { descriptions, schemas, type ToolName } from "./mcp/schema.js";
+import { observed } from "./state/observed.js";
 import { settings } from "./state/config.js";
 import { expireSessions } from "./state/session.js";
 
@@ -24,9 +25,11 @@ try {
 } catch {
   /* Setup may happen after startup. */
 }
-async function reply(run: () => Promise<unknown>) {
+async function reply(tool: string, run: () => Promise<unknown>) {
   try {
-    return { content: [{ type: "text" as const, text: JSON.stringify(await run()) }] };
+    const result = await run();
+    observed(home, client, tool);
+    return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
   } catch (error) {
     const issue =
       error instanceof Fault
@@ -65,13 +68,13 @@ function createServer() {
     }),
   );
   server.registerTool("memory_recall", tool("memory_recall"), (args, ctx) =>
-    reply(() => service.recall(args, ctx.mcpReq._meta)),
+    reply("memory_recall", () => service.recall(args, ctx.mcpReq._meta)),
   );
   server.registerTool("memory_search", tool("memory_search"), (args, ctx) =>
-    reply(() => service.search(args, ctx.mcpReq._meta)),
+    reply("memory_search", () => service.search(args, ctx.mcpReq._meta)),
   );
   server.registerTool("memory_read", tool("memory_read"), (args, ctx) =>
-    reply(() => service.read(args, ctx.mcpReq._meta)),
+    reply("memory_read", () => service.read(args, ctx.mcpReq._meta)),
   );
   if (!readOnly) {
     const writer = new ApplyService(service);
@@ -79,7 +82,7 @@ function createServer() {
       "memory_apply",
       {
         description:
-          "記憶の作成、局所訂正、統合、撤回、確認または明示した引き継ぎ。既存は同じ context で memory_read した id と revision が必要。長期変更には reason を添えます。",
+          "記憶の作成、局所訂正、統合、撤回、確認または明示した引き継ぎ。既存は同じ作業場所と会話で memory_read した id と revision が必要。verify は照合済みの場合のみ。handoff は done、unknown、next を各1行144バイト以内で指定。",
         inputSchema: applySchema,
         annotations: {
           readOnlyHint: false,
@@ -88,7 +91,7 @@ function createServer() {
           openWorldHint: false,
         },
       },
-      (args, ctx) => reply(() => writer.apply(args, ctx.mcpReq._meta)),
+      (args, ctx) => reply("memory_apply", () => writer.apply(args, ctx.mcpReq._meta)),
     );
   }
   return server;
