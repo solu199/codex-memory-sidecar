@@ -6,9 +6,10 @@ import { stateHome } from "./state/config.js";
 const help = `memory-sidecar setup --vault <empty-dir> [--yes]
 memory-sidecar bind <repo> [--project <id>] [--default-branch <branch>] [--clients <csv>] [--shared-read] [--yes]
 memory-sidecar unbind <repo> [--yes]
+memory-sidecar undo CH-001 [--yes]
 memory-sidecar doctor
 memory-sidecar hook|mcp --client codex|claude-code|antigravity
---home <directory> / MEMORY_SIDECAR_HOME で保存先を指定します。変更操作は --yes がなければプレビューのみです。`;
+--home <directory> / MEMORY_SIDECAR_HOME で保存先を指定します。undo のプレビューでは対象内の人の差分だけを先に保全します。`;
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (command === "hook" || command === "mcp") {
@@ -40,22 +41,26 @@ async function main() {
   const supported: Record<string, string[]> = {
     setup: ["vault", "yes"],
     doctor: [],
+    undo: ["yes"],
     bind: ["project", "clients", "default-branch", "shared-read", "shared-write", "yes"],
     unbind: ["yes"],
   };
   ensure(
     Object.hasOwn(supported, command) &&
       Object.keys(values).every((k) => k === "home" || supported[command].includes(k)) &&
-      positionals.length === Number(command === "bind" || command === "unbind"),
+      positionals.length ===
+        Number(command === "bind" || command === "unbind" || command === "undo"),
     help,
   );
   const { setup, bind, doctor } = await import("./cli/admin.js");
   const output =
-    command === "setup"
-      ? await setup(opt, import.meta.dirname)
-      : command === "doctor"
-        ? doctor(opt.home)
-        : await bind(command === "bind" ? "bind" : "unbind", positionals[0], opt);
+    command === "undo"
+      ? await (await import("./history/undo.js")).undo(opt.home, positionals[0], !!opt.yes)
+      : command === "setup"
+        ? await setup(opt, import.meta.dirname)
+        : command === "doctor"
+          ? doctor(opt.home)
+          : await bind(command === "bind" ? "bind" : "unbind", positionals[0], opt);
   console.log(JSON.stringify(output, null, 2));
   if (output.status === "not_installed" || output.status === "unavailable") process.exitCode = 1;
 }
