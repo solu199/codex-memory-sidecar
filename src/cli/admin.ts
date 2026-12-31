@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { clients, ensure, Fault, isClient, type Client } from "../core/protocol.js";
+import { initializeHistory, vaultArgs as gitArgs } from "../git/vault.js";
 import { git, inspect } from "../git/run.js";
 import {
   directory,
@@ -42,10 +43,6 @@ export interface Options {
   "shared-write"?: boolean;
 }
 const configFile = (home: string) => join(home, "config.json");
-const gitArgs = ({ vault_path, git_dir }: Config) => [
-  "--git-dir=" + git_dir,
-  "--work-tree=" + vault_path,
-];
 function prepareScope(config: Config, scope: string, project: boolean) {
   const root = config.vault_path;
   const parts = scope.split("/");
@@ -98,6 +95,7 @@ export async function setup(opt: Options, dist: string) {
   if (current) {
     ensure(vault === config.vault_path, "別の Vault が設定済みです。");
     requireStorage(current);
+    if (opt.yes) await exclusive(join(home, "write.lock"), () => initializeHistory(home, config));
     return { status: "unchanged", ...details };
   }
   ensure(
@@ -121,7 +119,7 @@ export async function setup(opt: Options, dist: string) {
         ".obsidian/",
         ".trash/",
         ".*",
-        "Index.md",
+        "/Projects/*/Index.md",
         "Handoffs/",
         "*.tmp",
         "*.lock",
@@ -132,6 +130,7 @@ export async function setup(opt: Options, dist: string) {
     );
     mkdirSync(join(vault, "Projects"), { recursive: true });
     prepareScope(config, "Shared", false);
+    initializeHistory(home, config);
     writeJson(configFile(home), config);
     return { status: "applied", ...details };
   });

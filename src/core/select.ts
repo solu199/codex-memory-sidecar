@@ -93,8 +93,9 @@ export function isStale(n: Note) {
 }
 export function cautions(c: Candidate) {
   const list: string[] = [];
-  if (c.conflicts.length) list.push("[CONFLICT]");
-  if (c.note.status === "review") list.push("[REVIEW]");
+  const inherited = c.note.assessment?.warnings ?? [];
+  if (c.conflicts.length || inherited.includes("[CONFLICT]")) list.push("[CONFLICT]");
+  if (c.note.status === "review" || inherited.includes("[REVIEW]")) list.push("[REVIEW]");
   if (isStale(c.note)) list.push("[STALE]");
   return list;
 }

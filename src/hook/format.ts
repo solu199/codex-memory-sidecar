@@ -53,7 +53,7 @@ function makeRow(
     prev = old.sent[n.id],
     seen = old.read[n.id];
   const warnings = cautions(c);
-  const warning = warnings.join("") + c.conflicts.join(",");
+  const warning = warnings.join("") + c.conflicts.join(",") + "|" + (n.freshness ?? "unchecked");
   const pin = n.pin,
     highlight = picks.has(n.id);
   const detail = pin || highlight || warnings.length > 0;
@@ -66,7 +66,11 @@ function makeRow(
   const title = display(n.title);
   const prefix =
     (updated ? "[UPDATED] " : "") +
-    (transition && !warnings.length ? "[RESOLVED] " : "") +
+    (transition && !warnings.length
+      ? n.freshness === null && n.sources.length
+        ? "[UNCHECKED] "
+        : "[RESOLVED] "
+      : "") +
     (pin ? "[PIN] " : "") +
     (highlight ? "[TOP] " : "") +
     warnings.join("");

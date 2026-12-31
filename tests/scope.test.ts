@@ -34,9 +34,7 @@ describe("scope and session resolution", () => {
       status: "no_match",
       context: expect.stringMatching(/^ctx_[a-f0-9]{12}$/),
     });
-    await expect(x.service(other).recall({ workspace_path: x.repo })).rejects.toMatchObject(
-      blocked,
-    );
+    expect((await x.service(other).recall({ workspace_path: x.repo })).status).toBe("no_match");
     await expect(
       x.service(x.repo, "claude-code").recall({ workspace_path: x.repo }),
     ).rejects.toMatchObject(blocked);
@@ -55,8 +53,12 @@ describe("scope and session resolution", () => {
     expect((await svc.recall(args, fromA)).context).toBe(aRef);
     await expect(svc.recall(args, { threadId: "c2" })).rejects.toMatchObject(blocked);
     await expect(svc.recall({ ...args, workspace_path: b }, fromA)).rejects.toMatchObject(blocked);
-    for (const dir of [b, linked])
-      await expect(x.service(dir).recall(args, fromA)).rejects.toMatchObject(blocked);
+    for (const dir of [b, linked]) {
+      expect((await x.service(dir).recall(args, fromA)).context).toBe(aRef);
+      await expect(
+        x.service(dir).recall({ ...args, workspace_path: dir }, fromA),
+      ).rejects.toMatchObject(blocked);
+    }
     await expect(x.service(x.repo, "antigravity").recall(args)).rejects.toMatchObject(blocked);
     const hint = (...dirs: string[]) => ({
       "x-codex-turn-metadata": JSON.stringify({
@@ -66,6 +68,13 @@ describe("scope and session resolution", () => {
     expect((await svc.recall({}, hint(x.repo))).status).toBe("no_match");
     await expect(svc.recall({}, hint(x.repo, b))).rejects.toMatchObject(blocked);
     await expect(svc.recall(args, hint(b))).rejects.toMatchObject(blocked);
+    await expect(x.service(b).recall({ workspace_path: x.repo }, hint(b))).rejects.toMatchObject(
+      blocked,
+    );
+    expect((await x.service(b).recall(args, hint(x.repo, b))).context).toBe(aRef);
+    await expect(
+      x.service(b, "claude-code", { claudeProject: b }).recall({ workspace_path: x.repo }),
+    ).rejects.toMatchObject(blocked);
     await expect(
       x.service(x.repo, "claude-code", { claudeProject: b }).recall({}),
     ).rejects.toMatchObject(blocked);
@@ -124,7 +133,11 @@ describe("scope and session resolution", () => {
     expect(await handleHook(x.home, "antigravity", amb)).toBe("");
     await expect(svc.recall({}, meta)).rejects.toMatchObject(blocked);
     await expect(svc.recall({ context: ref }, meta)).rejects.toMatchObject(blocked);
-    await expect(svc.recall({ workspace_path: x.repo }, meta)).rejects.toMatchObject(blocked);
+    const selectedA = await svc.recall({ workspace_path: x.repo }, meta);
+    expect(selectedA.items.map((x) => x.title)).toEqual(["A"]);
+    expect(
+      (await svc.recall({ context: selectedA.context }, meta)).items.map((x) => x.title),
+    ).toEqual(["A"]);
     const page = await svc.recall({ workspace_path: b }, meta);
     expect(page.items.map((x) => x.title)).toEqual(["B"]);
     expect((await svc.recall({ context: page.context }, meta)).items[0].title).toBe("B");

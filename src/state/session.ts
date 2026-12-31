@@ -26,6 +26,7 @@ export interface Session {
   sent: Record<string, Delivery>;
   read: Record<string, string>;
   stamp?: string;
+  code?: { paths: string[]; stamp: string };
   task?: string;
   catalog?: string;
   lastStart?: number;

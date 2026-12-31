@@ -17,11 +17,18 @@ function gitPath() {
   throw new Fault("unavailable", "Git が見つかりません。");
 }
 
-export function git(
-  cwd: string,
-  args: string[],
-  options: { optional?: boolean; timeout?: number } = {},
-) {
+interface Options {
+  optional?: boolean;
+  timeout?: number;
+  input?: string | Buffer;
+  maxBuffer?: number;
+}
+export function git(cwd: string, args: string[], options: Options = {}) {
+  return gitBytes(cwd, args, options)
+    .toString("utf8")
+    .replace(/\r?\n$/, "");
+}
+export function gitBytes(cwd: string, args: string[], options: Options = {}) {
   // Do not let an inherited GIT_DIR, index or per-command config override cwd.
   const env: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(process.env)) {
@@ -32,23 +39,26 @@ export function git(
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_TERMINAL_PROMPT: "0",
     GIT_OPTIONAL_LOCKS: "0",
+    GIT_NO_LAZY_FETCH: "1",
+    GIT_ALLOW_PROTOCOL: "file",
+    GIT_NO_REPLACE_OBJECTS: "1",
   });
   const result = spawnSync(gitPath(), ["-c", "core.quotepath=false", "-C", cwd, ...args], {
     cwd,
     env,
-    encoding: "utf8",
+    input: options.input,
     shell: false,
     windowsHide: true,
     timeout: options.timeout ?? 4000,
-    stdio: ["ignore", "pipe", "pipe"],
-    maxBuffer: 1024 * 1024,
+    stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+    maxBuffer: options.maxBuffer ?? 16 * 1024 * 1024,
   });
   if (result.error) throw new Fault("unavailable", "Git を実行できません。");
   if (result.status !== 0) {
-    if (options.optional) return "";
+    if (options.optional) return Buffer.alloc(0);
     throw new Fault("unavailable", "Git の処理が完了しませんでした。");
   }
-  return result.stdout.replace(/\r?\n$/, "");
+  return result.stdout;
 }
 
 export interface Location {
@@ -93,7 +103,15 @@ export function headLabel(where: Location) {
 }
 export function sameHead(where: Location) {
   try {
-    return readFileSync(join(where.gitDir, "HEAD"), "utf8").trim() === headLabel(where);
+    if (readFileSync(join(where.gitDir, "HEAD"), "utf8").trim() !== headLabel(where)) return false;
+    if (where.ref === "HEAD") return true;
+    // A symbolic HEAD does not change on commit. Prefer a loose ref to its
+    // packed predecessor. Unknown layouts fall back to the normal rev-parse.
+    const path = join(where.common, where.ref);
+    if (existsSync(path)) return readFileSync(path, "utf8").trim() === where.commit;
+    return readFileSync(join(where.common, "packed-refs"), "utf8")
+      .split(/\r?\n/)
+      .includes(where.commit + " " + where.ref);
   } catch {
     return false;
   }

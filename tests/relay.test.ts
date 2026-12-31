@@ -42,7 +42,8 @@ it("reads the same human-edited note across all nine product pairs, keeping hand
       "--git-dir=" + join(x.home, "vault.git"),
       "--work-tree=" + x.vault,
       "rev-list",
+      "--count",
       "--all",
     ]),
-  ).toBe("");
+  ).toBe("1");
 }, 25_000);

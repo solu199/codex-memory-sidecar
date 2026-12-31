@@ -21,6 +21,8 @@ export const statuses = [
   "changed",
   "too_large",
   "busy",
+  "conflict",
+  "recovery_required",
 ] as const;
 export class Fault extends Error {
   constructor(

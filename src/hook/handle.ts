@@ -7,7 +7,9 @@ import { directory, nearestTree } from "../scope/path.js";
 import { lookup, locate } from "../scope/binding.js";
 import { settings } from "../state/config.js";
 import { forgetSession, getSession, inSession, newSession, saveSession } from "../state/session.js";
-import { scan, vaultStamp } from "../vault/scan.js";
+import { sourceStamp } from "../core/sources.js";
+import { catalogFor } from "../core/freshness.js";
+import { vaultStamp } from "../vault/scan.js";
 import { formatHook } from "./format.js";
 
 export async function handleHook(home: string, client: Client, input: unknown, now = Date.now()) {
@@ -50,7 +52,13 @@ export async function handleHook(home: string, client: Client, input: unknown, n
       sameHead(prior.location)
     ) {
       const cached = lookup(s, client, prior.location);
-      if (cached.key === prior.key && vaultStamp(cached) === prior.stamp) return "";
+      if (
+        cached.key === prior.key &&
+        vaultStamp(cached) === prior.stamp &&
+        prior.code &&
+        sourceStamp(nearest, prior.code.paths) === prior.code.stamp
+      )
+        return "";
     }
     let b;
     try {
@@ -82,7 +90,8 @@ export async function handleHook(home: string, client: Client, input: unknown, n
         : renew
           ? { ...prior, context: token() }
           : prior;
-    const view = await scan(b);
+    session.location = b.location;
+    const view = await catalogFor(b, now);
     const ranked = select(view.notes, now, { task: event.prompt });
     const supplement =
       !!renew || (ag && name === "PreInvocation" && event.num === 0 && session.task !== task);
@@ -94,6 +103,7 @@ export async function handleHook(home: string, client: Client, input: unknown, n
     session.task = task;
     session.stamp = view.stamp;
     if (ag) {
+      session.code = view.code;
       const next = view.notes.reduce(
         (min, n) =>
           Math.min(min, n.from > now ? n.from : Infinity, n.until > now ? n.until : Infinity),

@@ -8,7 +8,7 @@ export function checks(c: Candidate) {
   const n = c.note,
     states: string[] = [];
   if (isStale(n)) states.push(n.freshness!);
-  if (n.status === "review") states.push("review");
+  if (n.status === "review" || n.assessment?.warnings.includes("[REVIEW]")) states.push("review");
   if (n.freshness === null && n.sources.length) states.push("unverified");
   return states;
 }
@@ -29,6 +29,7 @@ function brief(c: Candidate, now: number) {
     matches: c.matches.length ? c.matches.slice(0, 5).map((x) => clip(x, 128)) : undefined,
     warnings: warnings.length ? warnings : undefined,
     checks: check.length ? check : undefined,
+    freshness: n.freshness ?? undefined,
     conflicts: c.conflicts.length ? c.conflicts.slice(0, 5) : undefined,
     conflict_count: c.conflicts.length || undefined,
   };
@@ -58,6 +59,7 @@ export function page({ scope, catalog, items, conditions, limit, cursor, now }: 
         c.note.revision,
         current(c.note, now),
         c.note.freshness,
+        c.note.assessment?.warnings,
         c.conflicts,
       ]),
     ]),

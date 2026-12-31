@@ -79,7 +79,13 @@ describe("empty install and scope registration", () => {
     ]) {
       expect(git(x.home, [...argsGit, "check-ignore", "--", name])).toBe(name);
     }
-    expect(git(x.home, [...argsGit, "rev-parse", "--verify", "HEAD"], { optional: true })).toBe("");
+    expect(git(x.home, [...argsGit, "rev-list", "--count", "HEAD"])).toBe("1");
+    expect(git(x.home, [...argsGit, "ls-tree", "-r", "HEAD"])).toBe("");
+    expect(git(x.home, [...argsGit, "config", "--local", "user.name"])).toBe("Memory Sidecar");
+    expect(git(x.home, [...argsGit, "config", "--local", "user.email"])).toBe(
+      "memory-sidecar@localhost",
+    );
+    expect(git(repo, ["config", "--local", "user.email"], { optional: true })).toBe("");
   }, 20_000);
   it("refuses an occupied vault, overlap or an untrusted existing configuration", async () => {
     const x = workspace(),

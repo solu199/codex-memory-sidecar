@@ -4,7 +4,8 @@ import { clip } from "../core/text.js";
 import { Resolver, type RequestScope } from "../scope/resolve.js";
 import { queryLifetime, rememberRead } from "../state/session.js";
 import { section, type Note } from "../vault/markdown.js";
-import { current, scan } from "../vault/scan.js";
+import { catalogFor } from "../core/freshness.js";
+import { current } from "../vault/scan.js";
 import { checks, page } from "./page.js";
 import type { Read, Recall, Search } from "./schema.js";
 
@@ -15,6 +16,7 @@ interface Snapshot {
   path: string;
   text: string;
   complete: boolean;
+  proof: string;
   dependencies: { id: string; path: string; text: string }[];
 }
 // Short revisions are display keys. Keep the original strings (validated
@@ -35,6 +37,7 @@ class Reads {
       path: n.path,
       text: n.text,
       complete,
+      proof: n.assessment?.proof ?? "",
       dependencies,
     });
   }
@@ -49,7 +52,7 @@ export class ReadService {
   constructor(readonly resolver: Resolver) {}
   async recall(input: Recall, meta: Meta = {}, now = Date.now()) {
     const scope = this.resolver.resolve(input, meta, now);
-    const catalog = await scan(scope.binding);
+    const catalog = await catalogFor(scope.binding, now);
     const paths = input.paths ? [...new Set(input.paths)].sort() : undefined;
     const items = select(catalog.notes, now, { task: input.task, paths });
     return page({
@@ -66,7 +69,7 @@ export class ReadService {
     const { mode = "lookup", query, kind, limit = 5, cursor } = input;
     ensure(mode !== "lookup" || !!query, "lookup には query が必要です。");
     const scope = this.resolver.resolve(input, meta, now);
-    const catalog = await scan(scope.binding);
+    const catalog = await catalogFor(scope.binding, now);
     const items = select(
       catalog.notes,
       now,
@@ -91,7 +94,7 @@ export class ReadService {
   }
   async read(input: Read, meta: Meta = {}, now = Date.now()) {
     const scope = this.resolver.resolve(input, meta, now);
-    const { notes } = await scan(scope.binding);
+    const { notes } = await catalogFor(scope.binding, now);
     const all = select(notes, now, {}, input.purpose === "curation");
     const match = all.find((c) => c.note.id === input.id);
     if (!match) throw new Fault("not_available", "この範囲では取得できません。");
@@ -118,7 +121,10 @@ export class ReadService {
       revision: n.revision,
       sources: n.sources,
       memory_status: n.status,
-      memory_review: n.review,
+      memory_review: n.review ?? null,
+      changed_sources: n.assessment?.changed,
+      missing_sources: n.assessment?.missing,
+      unverified_reasons: n.assessment?.unknown,
       freshness: n.freshness,
       checks: checks(match),
       warnings: cautions(match),

@@ -79,14 +79,15 @@ export class Resolver {
       input.workspace_path === undefined ? undefined : directory(input.workspace_path);
     const targets = new Set(roots.map((r) => nearestTree(directory(r))));
     if (targets.has(undefined)) unbound();
-    const originDir = directory(origin.cwd);
-    const startup = nearestTree(originDir);
+    // An explicit verified handle/path outranks a launcher's repository.
+    // Product-supplied roots and conversation identity still constrain it.
     // A neutral launcher directory is not workspace evidence. Only use a
     // previous Hook in this conversation when a matching context was supplied
     // or an independent workspace signal confirms the binding.
     const explicit = provided ?? fromHook?.location.tree ?? q?.tree;
     if (targets.size > 1 && !explicit) unbound();
-    const path = explicit ?? (targets.size === 1 ? roots[0] : startup ? originDir : undefined);
+    const startup = explicit ? undefined : nearestTree(directory(origin.cwd));
+    const path = explicit ?? (targets.size === 1 ? roots[0] : startup);
     if (!path) unbound();
     const b = locate(conf, client, path);
     if (targets.size && !targets.has(b.location.tree)) unbound();

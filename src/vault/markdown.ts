@@ -119,6 +119,7 @@ function provisional(body: string) {
   return "〔仮題〕" + clip(line(text), 48);
 }
 export interface Note {
+  assessment?: import("../core/freshness.js").Assessment;
   scope: string;
   path: string;
   id: string;
@@ -157,7 +158,8 @@ export async function parseNote(scope: string, path: string, text: string): Prom
   const kind = meta.memory_kind;
   const id = meta.memory_id;
   const topic = meta.memory_topic;
-  const review = meta.memory_review;
+  // Obsidian users may clear the status before removing its old explanation.
+  const review = status === "review" ? meta.memory_review : undefined;
   const aliases = meta.aliases === undefined ? [] : meta.aliases;
   const sources = meta.memory_sources === undefined ? [] : meta.memory_sources;
   const tags = meta.tags === undefined ? [] : meta.tags;
@@ -169,7 +171,7 @@ export async function parseNote(scope: string, path: string, text: string): Prom
     (kind !== undefined && !kinds.some((k) => k === kind)) ||
     (meta.memory_pin !== undefined && typeof meta.memory_pin !== "boolean") ||
     (topic !== undefined && !scalar(topic)) ||
-    (review !== undefined && (!scalar(review) || status !== "review")) ||
+    (review !== undefined && !scalar(review)) ||
     !stringArray(aliases) ||
     !stringArray(tags) ||
     !stringArray(sources) ||
