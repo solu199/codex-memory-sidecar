@@ -3,50 +3,29 @@ name: CI
 on:
   pull_request:
   push:
-    branches:
-      - main
+    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
-  build-test:
-    name: Build and test
-    runs-on: ubuntu-latest
-
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+      - uses: actions/checkout@v6
         with:
-          node-version: "22"
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "26"
           cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Format check
-        run: npm run format:check
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Observatory bundle provenance
-        run: npm run check:observatory-bundle
-
-      - name: Build
-        run: npm run build
-
-      - name: Unit and smoke tests
+      - run: npm ci --ignore-scripts
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run lint
+      - name: Build and test the CLI, Hook and stdio server
         run: npm test
-
-      - name: MCP smoke
-        run: npm run smoke:mcp
-
-      - name: Practical smoke
-        run: npm run smoke:practical
-
-      - name: SessionStart hook smoke
-        run: npm run smoke:hook
-
-      - name: Recall benchmark
-        run: npm run bench:recall

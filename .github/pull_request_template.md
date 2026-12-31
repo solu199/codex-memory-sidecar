@@ -12,7 +12,7 @@
 
 ## 検証
 
-- [ ] `npm run build`
+- [ ] `npm run format:check`、`npm run typecheck`、`npm run lint`
 - [ ] `npm test`
 - [ ] 必要な smoke test:
 
@@ -20,5 +20,5 @@
 
 - [ ] README / docs は日本語を基本にしている
 - [ ] 個人ローカルパス、秘密情報、token、API key、実DBを含めていない
-- [ ] Ollama が必須か optional かを誤解させない
+- [ ] 実 Vault、個人設定、一時参照を含めていない
 - [ ] コミット、PR本文、Issue本文は日本語で読みやすい

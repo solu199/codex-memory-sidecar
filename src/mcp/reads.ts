@@ -1,0 +1,143 @@
+import { Fault, ensure } from "../core/protocol.js";
+import { cautions, oneHop, select } from "../core/select.js";
+import { clip } from "../core/text.js";
+import { Resolver, type RequestScope } from "../scope/resolve.js";
+import { queryLifetime, rememberRead } from "../state/session.js";
+import { section, type Note } from "../vault/markdown.js";
+import { current, scan } from "../vault/scan.js";
+import { checks, page } from "./page.js";
+import type { Read, Recall, Search } from "./schema.js";
+
+type Meta = Record<string, unknown>;
+interface Snapshot {
+  key: string;
+  expires: number;
+  path: string;
+  text: string;
+  complete: boolean;
+  dependencies: { id: string; path: string; text: string }[];
+}
+// Short revisions are display keys. Keep the original strings (validated
+// UTF-8), paths and same-scope case notes in this server process only.
+class Reads {
+  private readonly entries = new Map<string, Snapshot>();
+  keep(scope: RequestScope, n: Note, all: Note[], complete: boolean, now: number) {
+    const id = scope.context + "/" + n.id;
+    for (const [k, value] of this.entries) if (value.expires <= now) this.entries.delete(k);
+    const dependencies = all
+      .filter((other) => oneHop(n, other))
+      .map(({ id, path, text }) => ({ id, path, text }));
+    this.entries.delete(id);
+    if (this.entries.size >= 256) this.entries.delete(this.entries.keys().next().value!);
+    this.entries.set(id, {
+      key: scope.binding.key,
+      expires: scope.session?.expires ?? now + queryLifetime,
+      path: n.path,
+      text: n.text,
+      complete,
+      dependencies,
+    });
+  }
+  get(scope: RequestScope, id: string, now: number) {
+    const saved = this.entries.get(scope.context + "/" + id);
+    if (saved && saved.key === scope.binding.key && saved.expires > now) return saved;
+  }
+}
+
+export class ReadService {
+  readonly reads = new Reads();
+  constructor(readonly resolver: Resolver) {}
+  async recall(input: Recall, meta: Meta = {}, now = Date.now()) {
+    const scope = this.resolver.resolve(input, meta, now);
+    const catalog = await scan(scope.binding);
+    const paths = input.paths ? [...new Set(input.paths)].sort() : undefined;
+    const items = select(catalog.notes, now, { task: input.task, paths });
+    return page({
+      scope,
+      catalog,
+      items,
+      conditions: ["recall", input.task, paths],
+      limit: 300,
+      cursor: input.cursor,
+      now,
+    });
+  }
+  async search(input: Search, meta: Meta = {}, now = Date.now()) {
+    const { mode = "lookup", query, kind, limit = 5, cursor } = input;
+    ensure(mode !== "lookup" || !!query, "lookup には query が必要です。");
+    const scope = this.resolver.resolve(input, meta, now);
+    const catalog = await scan(scope.binding);
+    const items = select(
+      catalog.notes,
+      now,
+      { task: query, follow: false },
+      mode === "inventory",
+    ).filter((c) => {
+      if (kind && c.note.kind !== kind) return false;
+      if (query && !c.order) return false;
+      if (mode === "conflicts") return !!c.conflicts.length;
+      if (mode === "stale") return !!checks(c).length;
+      return true;
+    });
+    return page({
+      scope,
+      catalog,
+      items,
+      conditions: ["search", mode, query, kind, limit],
+      limit,
+      cursor,
+      now,
+    });
+  }
+  async read(input: Read, meta: Meta = {}, now = Date.now()) {
+    const scope = this.resolver.resolve(input, meta, now);
+    const { notes } = await scan(scope.binding);
+    const all = select(notes, now, {}, input.purpose === "curation");
+    const match = all.find((c) => c.note.id === input.id);
+    if (!match) throw new Fault("not_available", "この範囲では取得できません。");
+    const n = match.note;
+    if (input.revision && input.revision !== n.revision)
+      throw new Fault("changed", "版が変わりました。原文を再取得してください。");
+    const text = input.section === undefined ? n.text : section(n.body, n.heads, input.section);
+    if (text === undefined)
+      throw new Fault("not_available", "一意な ATX 見出しを指定してください。");
+    const related = all
+      .filter((c) => oneHop(n, c.note) || oneHop(c.note, n) || match.conflicts.includes(c.note.id))
+      .slice(0, 2)
+      .map((c) => ({ id: c.note.id, title: clip(c.note.title, 240), warnings: cautions(c) }));
+    const result = {
+      status: "ok",
+      context: scope.context,
+      id: n.id,
+      title: n.title,
+      path: n.path,
+      scope: n.scope,
+      kind: n.kind,
+      text,
+      section: input.section,
+      revision: n.revision,
+      sources: n.sources,
+      memory_status: n.status,
+      memory_review: n.review,
+      freshness: n.freshness,
+      checks: checks(match),
+      warnings: cautions(match),
+      in_period: current(n, now),
+      exceptions: section(n.body, n.heads, "例外"),
+      related,
+    };
+    if (Buffer.byteLength(JSON.stringify(result)) > 65_536)
+      return {
+        status: "too_large",
+        context: scope.context,
+        id: n.id,
+        revision: n.revision,
+        headings: n.heads.slice(0, 64).map((h) => clip(h.title, 192)),
+        remaining: Math.max(0, n.heads.length - 64),
+      };
+    if (scope.session)
+      await rememberRead(scope.binding.settings, scope.session, n.id, n.revision, now);
+    this.reads.keep(scope, n, notes, input.section === undefined, now);
+    return result;
+  }
+}

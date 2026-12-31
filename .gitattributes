@@ -1,2 +1,4 @@
-vendor/observatory-3d.bundle.js text eol=lf
-vendor/observatory-3d.bundle.sha256 text eol=lf
+src/** text eol=lf
+tests/** text eol=lf
+scripts/*.mjs text eol=lf
+package*.json text eol=lf

@@ -1,0 +1,59 @@
+import { join } from "node:path";
+import { clients, ensure } from "../core/protocol.js";
+import { slash } from "../scope/path.js";
+
+// A preview for isolated installs. This module never opens a host's settings.
+export function registrations(home: string, dist: string) {
+  const node = slash(process.execPath);
+  const hook = slash(join(dist, "hook.js"));
+  const mcp = slash(join(dist, "mcp.js"));
+  const targets = {
+    codex: {
+      hooks: "$CODEX_HOME/hooks.json",
+      mcp: "$CODEX_HOME/config.toml",
+      key: "mcp_servers.memory-sidecar",
+    },
+    "claude-code": {
+      hooks: "~/.claude/settings.json",
+      mcp: "claude mcp add --scope user",
+      key: "memory-sidecar",
+    },
+    antigravity: {
+      hooks: "~/.gemini/config/hooks.json",
+      mcp: "~/.gemini/config/mcp_config.json",
+      key: "mcpServers.memory-sidecar",
+    },
+  };
+  return Object.fromEntries(
+    clients.map((client) => {
+      const args = ["--client", client, "--home", home];
+      const windowsPS = process.platform === "win32" && client === "codex";
+      const command =
+        (windowsPS ? "& " : "") +
+        [node, hook, ...args]
+          .map((v) => {
+            ensure(!/\p{Cc}/u.test(v), "起動パスを確認してください。");
+            if (windowsPS) return "'" + v.replaceAll("'", "''") + "'";
+            ensure(!/["`$]/.test(v), "Hook 起動パスに解釈が必要な文字が含まれています。");
+            return '"' + v.replaceAll("\\", "\\\\") + '"';
+          })
+          .join(" ");
+      const handler = { type: "command", command, timeout: 2 };
+      const ag = client === "antigravity";
+      const events = ag
+        ? ["SessionStart", "PreInvocation"]
+        : ["SessionStart", "UserPromptSubmit", "PreCompact"];
+      const hooks = Object.fromEntries(
+        events.map((event) => [event, [ag ? handler : { hooks: [handler] }]]),
+      );
+      return [
+        client,
+        {
+          targets: targets[client],
+          hooks: ag ? { "memory-sidecar": hooks } : { hooks },
+          mcp: { command: node, args: [mcp, ...args] },
+        },
+      ];
+    }),
+  );
+}
