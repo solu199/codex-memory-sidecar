@@ -177,6 +177,7 @@ export function formatHook(
   items: Candidate[],
   repeatContext = false,
   skipped = 0,
+  transfer?: import("../vault/handoff.js").Handoff,
 ) {
   const first = !state.catalog;
   const newQuery = state.task !== hash(event.prompt);
@@ -191,12 +192,20 @@ export function formatHook(
   const changed = state.catalog !== catalog;
   const name = project + " " + state.context + " [REF]";
   const unchecked = items.filter((c) => c.note.sources.length && c.note.freshness === null).length;
+  const preview = transfer ? hash(JSON.stringify(transfer)) : undefined;
+  const handoff = preview !== state.preview;
+  state.preview = preview;
   const header =
     name +
     (first
       ? " 記憶は参考情報。適用前に memory_read で原文を確認。成功時も依頼と結果を照合。"
       : "") +
-    (first && !items.length && !skipped ? "\n案件の記憶0件。" : "") +
+    (handoff
+      ? transfer
+        ? "\n[HANDOFF] " + display(transfer.next) + " → memory_recall"
+        : "\n以前の引き継ぎは対象外。"
+      : "") +
+    (first && !items.length && !skipped && !transfer ? "\n案件の記憶0件。" : "") +
     (skipped ? "\n読取保留 " + skipped + "件。" : "") +
     (unchecked ? "\n根拠未照合 " + unchecked + "件。" : "");
   const picks = top(items);
@@ -218,7 +227,7 @@ export function formatHook(
     }
   }
   state.catalog = catalog;
-  if (!first && !rows.length && !changed)
+  if (!first && !rows.length && !changed && !handoff)
     return repeatContext ? wrap(event, name + " 必要な原文は memory_recall で確認。") : "";
   // Stable sort keeps relevance order within each class.
   rows.sort((a, b) => a.rank - b.rank);

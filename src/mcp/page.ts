@@ -38,6 +38,7 @@ function brief(c: Candidate, now: number) {
 interface Page {
   scope: RequestScope;
   catalog: Catalog;
+  handoffs?: import("../vault/handoff.js").Handoff[];
   items: Candidate[];
   conditions: unknown[];
   limit: number;
@@ -46,13 +47,14 @@ interface Page {
 }
 // The signature binds position to scope, ordered results, periods and query.
 // Pagination never relies on the last list sent to this stdio connection.
-export function page({ scope, catalog, items, conditions, limit, cursor, now }: Page) {
+export function page({ scope, catalog, items, conditions, limit, cursor, now, handoffs }: Page) {
   const identity = hash(
     JSON.stringify([
       scope.binding.key,
       scope.actor,
       conditions,
       catalog.skipped,
+      handoffs,
       items.map((c) => [
         c.note.id,
         c.note.path,
@@ -76,8 +78,9 @@ export function page({ scope, catalog, items, conditions, limit, cursor, now }: 
   function take(count: number) {
     const remaining = items.length - start - count;
     return {
-      status: remaining ? "partial" : items.length ? "ok" : "no_match",
+      status: remaining ? "partial" : items.length || handoffs?.length ? "ok" : "no_match",
       context: scope.context,
+      handoffs: !start && handoffs?.length ? handoffs : undefined,
       items: rows.slice(0, count),
       remaining,
       cursor: remaining ? at(start + count) : undefined,

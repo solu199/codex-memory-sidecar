@@ -9,6 +9,8 @@ import { settings } from "../state/config.js";
 import { forgetSession, getSession, inSession, newSession, saveSession } from "../state/session.js";
 import { sourceStamp } from "../core/sources.js";
 import { catalogFor } from "../core/freshness.js";
+import { handoffStamp, handoffList } from "../vault/handoff.js";
+import { readable } from "../state/pending.js";
 import { vaultStamp } from "../vault/scan.js";
 import { formatHook } from "./format.js";
 
@@ -52,8 +54,10 @@ export async function handleHook(home: string, client: Client, input: unknown, n
       sameHead(prior.location)
     ) {
       const cached = lookup(s, client, prior.location);
+      readable(cached);
       if (
         cached.key === prior.key &&
+        handoffStamp(cached) === prior.handoffs &&
         vaultStamp(cached) === prior.stamp &&
         prior.code &&
         sourceStamp(nearest, prior.code.paths) === prior.code.stamp
@@ -96,7 +100,18 @@ export async function handleHook(home: string, client: Client, input: unknown, n
     const supplement =
       !!renew || (ag && name === "PreInvocation" && event.num === 0 && session.task !== task);
     const skipped = Object.values(view.skipped).reduce((sum, n) => sum + n, 0);
-    const out = formatHook(event, b.project.id, session, ranked, supplement, skipped);
+    const stamp = ag ? handoffStamp(b) : undefined;
+    const transfers = handoffList(b, now).active;
+    const out = formatHook(
+      event,
+      b.project.id,
+      session,
+      ranked,
+      supplement,
+      skipped,
+      transfers[0]?.data,
+    );
+    session.handoffs = stamp;
     if (start) session.lastStart = now;
     session.lastEvent = eventId;
     session.lastInvocation = event.num;
@@ -107,7 +122,7 @@ export async function handleHook(home: string, client: Client, input: unknown, n
       const next = view.notes.reduce(
         (min, n) =>
           Math.min(min, n.from > now ? n.from : Infinity, n.until > now ? n.until : Infinity),
-        Infinity,
+        Math.min(...transfers.map((t) => t.expires)),
       );
       session.nextBoundary = Number.isFinite(next) ? next : undefined;
     }

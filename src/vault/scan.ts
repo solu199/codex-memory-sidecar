@@ -17,7 +17,7 @@ export interface Catalog {
 export function scopeNames(b: Binding) {
   return ["Projects/" + b.project.id, ...(b.project.shared_read ? ["Shared"] : [])];
 }
-function* walk(root: string, relative: string): Generator<string> {
+export function* walk(root: string, relative: string): Generator<string> {
   const entries = readdirSync(join(root, relative), { withFileTypes: true });
   for (const child of entries) {
     if (child.name.startsWith(".") || child.isSymbolicLink()) continue;

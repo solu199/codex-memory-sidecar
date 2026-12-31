@@ -4,12 +4,16 @@ import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { commandArgs } from "./clients/inputs.js";
 import { Fault } from "./core/protocol.js";
 import { Resolver } from "./scope/resolve.js";
+import { ApplyService } from "./mcp/apply.js";
+import { applySchema } from "./mcp/apply-schema.js";
 import { ReadService } from "./mcp/reads.js";
 import { descriptions, schemas, type ToolName } from "./mcp/schema.js";
 import { settings } from "./state/config.js";
 import { expireSessions } from "./state/session.js";
 
-const options = commandArgs(process.argv.slice(2));
+const flags = process.argv.slice(2);
+const readOnly = flags.includes("--read-only");
+const options = commandArgs(flags.filter((a) => a !== "--read-only"));
 if (!options) {
   console.error("memory-sidecar mcp --client <codex|claude-code|antigravity> [--home path]");
   process.exit(2);
@@ -52,7 +56,7 @@ function tool<K extends ToolName>(key: K) {
   };
 }
 function createServer() {
-  const server = new McpServer({ name: "memory-sidecar", version: "1.0.0-alpha.1" });
+  const server = new McpServer({ name: "memory-sidecar", version: "1.0.0" });
   const service = new ReadService(
     new Resolver(home, client, {
       cwd: process.cwd(),
@@ -69,6 +73,24 @@ function createServer() {
   server.registerTool("memory_read", tool("memory_read"), (args, ctx) =>
     reply(() => service.read(args, ctx.mcpReq._meta)),
   );
+  if (!readOnly) {
+    const writer = new ApplyService(service);
+    server.registerTool(
+      "memory_apply",
+      {
+        description:
+          "記憶の作成、局所訂正、統合、撤回、確認または明示した引き継ぎ。既存は同じ context で memory_read した id と revision が必要。長期変更には reason を添えます。",
+        inputSchema: applySchema,
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: true,
+          idempotentHint: false,
+          openWorldHint: false,
+        },
+      },
+      (args, ctx) => reply(() => writer.apply(args, ctx.mcpReq._meta)),
+    );
+  }
   return server;
 }
 await serveStdio(createServer, { legacy: "serve" });

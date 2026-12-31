@@ -1,3 +1,4 @@
+import { readable } from "../state/pending.js";
 import { digest, hash } from "./text.js";
 import { collisions } from "./select.js";
 import { SourceFiles, source } from "./sources.js";
@@ -127,8 +128,10 @@ export function inspection(b: Binding, view: Catalog, now: number) {
   return { assess, files };
 }
 export async function catalogFor(b: Binding, now: number) {
+  readable(b);
   const view = await scan(b);
   const { assess, files } = inspection(b, view, now);
   for (const note of view.notes) if (!note.assessment) await assess(note);
+  readable(b);
   return { ...view, code: files.fingerprint() };
 }

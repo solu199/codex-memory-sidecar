@@ -23,7 +23,7 @@ describe("built server over stdio", () => {
         windowsHide: true,
         stdio: ["pipe", "pipe", "pipe"],
       });
-      const timeout = setTimeout(() => child.kill(), 12_000);
+      const timeout = setTimeout(() => child.kill(), 35_000);
       const end = once(child, "close");
       const rows = createInterface({ input: child.stdout, crlfDelay: Infinity })[
         Symbol.asyncIterator
@@ -89,8 +89,12 @@ describe("built server over stdio", () => {
           "memory_recall",
           "memory_search",
           "memory_read",
+          "memory_apply",
         ]);
-        for (const tool of tools)
+        expect(tools[3]).toMatchObject({
+          annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+        });
+        for (const tool of tools.slice(0, 3))
           expect(tool).toMatchObject({
             annotations: { readOnlyHint: true, destructiveHint: false },
             inputSchema: { type: "object" },
@@ -117,6 +121,23 @@ describe("built server over stdio", () => {
           status: "rejected",
         });
         expect(x.snapshot()).toEqual(files);
+        const n = await call("memory_read", input);
+        const edited = await call("memory_apply", {
+          ...input,
+          revision: n.revision,
+          action: "update",
+          reason: "採番",
+          ensure_id: true,
+        });
+        expect(edited).toMatchObject({
+          status: "applied",
+          id: expect.stringMatching(/^n_[a-z0-9]{8}$/),
+          change_id: "CH-001",
+          body_changed: false,
+        });
+        expect((await call("memory_read", { id: edited.id, context: ref })).text).toContain(
+          original,
+        );
       } finally {
         child.stdin.end();
         const [code] = await end;
@@ -125,6 +146,6 @@ describe("built server over stdio", () => {
         expect(stderr).toBe("");
       }
     },
-    22_000,
+    45_000,
   );
 });

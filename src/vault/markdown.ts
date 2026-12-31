@@ -71,7 +71,9 @@ export function splitMarkdown(text: string) {
 
 type YamlReader = typeof import("js-yaml");
 let reader: YamlReader | undefined;
-async function properties(front: string | undefined): Promise<Record<string, unknown> | undefined> {
+export async function properties(
+  front: string | undefined,
+): Promise<Record<string, unknown> | undefined> {
   if (!front || front.split(/\r?\n/).every((row) => !row.trim() || row.trimStart().startsWith("#")))
     return {};
   // Only a note with properties needs a YAML loader. No AST, MD parser,
@@ -89,7 +91,7 @@ const scalar = (x: unknown): x is string =>
 function stringArray(x: unknown): x is string[] {
   return Array.isArray(x) && x.every(scalar);
 }
-function instant(x: unknown, def: number) {
+export function instant(x: unknown, def: number) {
   if (x === undefined) return def;
   if (!scalar(x) || !/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)$/.test(x))
     return NaN;

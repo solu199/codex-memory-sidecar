@@ -5,6 +5,8 @@ import { Resolver, type RequestScope } from "../scope/resolve.js";
 import { queryLifetime, rememberRead } from "../state/session.js";
 import { section, type Note } from "../vault/markdown.js";
 import { catalogFor } from "../core/freshness.js";
+import { handoffList } from "../vault/handoff.js";
+import { successor } from "../vault/archive.js";
 import { current } from "../vault/scan.js";
 import { checks, page } from "./page.js";
 import type { Read, Recall, Search } from "./schema.js";
@@ -59,6 +61,8 @@ export class ReadService {
       scope,
       catalog,
       items,
+      handoffs:
+        input.task || paths ? undefined : handoffList(scope.binding, now).active.map((e) => e.data),
       conditions: ["recall", input.task, paths],
       limit: 300,
       cursor: input.cursor,
@@ -96,7 +100,15 @@ export class ReadService {
     const scope = this.resolver.resolve(input, meta, now);
     const { notes } = await catalogFor(scope.binding, now);
     const all = select(notes, now, {}, input.purpose === "curation");
-    const match = all.find((c) => c.note.id === input.id);
+    let match = all.find((c) => c.note.id === input.id);
+    if (!match && !notes.some((n) => n.id === input.id)) {
+      const target = await successor(
+        scope.binding,
+        all.map((c) => c.note),
+        input.id,
+      );
+      if (target) match = all.find((c) => c.note === target);
+    }
     if (!match) throw new Fault("not_available", "この範囲では取得できません。");
     const n = match.note;
     if (input.revision && input.revision !== n.revision)
@@ -112,6 +124,7 @@ export class ReadService {
       status: "ok",
       context: scope.context,
       id: n.id,
+      replaced_from: n.id !== input.id ? input.id : undefined,
       title: n.title,
       path: n.path,
       scope: n.scope,
