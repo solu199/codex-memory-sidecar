@@ -8,9 +8,65 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { it, expect, describe } from "vitest";
+import { linksTo } from "../src/history/undo-check.js";
 import { undo } from "../src/history/undo.js";
 import { md } from "./fixture.js";
 import { create, replace, writing } from "./writing.js";
+
+it("recognizes links to specific notes without treating an external link or a sibling as a reference", () => {
+  const from = "Projects/kite/Notes/group/Here.md",
+    target = "Projects/kite/Notes/Two Words.md";
+  for (const link of [
+    "[[Two Words#Part]]",
+    "[[Two Words\\|alias]]",
+    "[read][ref]\n[ref]: ../Two%20Words.md#Part",
+    "[[Two Words.md]]",
+    "[[Two Words#^block|short]]",
+    "[[Notes/Two Words]]",
+    "[read](../Two%20Words.md#Part)",
+    "[read](<../Two Words.md>)",
+  ])
+    expect(linksTo(link, from, target), link).toBe(true);
+  for (const link of [
+    "[[Three Words]]",
+    "[read](https://example.invalid/Two%20Words.md)",
+    "[read](Two%20Words.md)",
+    "[[#Two Words]]",
+    "[broken](%xy)",
+  ])
+    expect(linksTo(link, from, target), link).toBe(false);
+});
+
+it("preserves the file when an undo would break an Obsidian section or Markdown link", async () => {
+  const x = await writing();
+  const created = await x.apply(create("Target", "## Part\n残す"));
+  for (const link of ["[[Target#Part]]", "[[Target.md]]", "[Target](Target.md)"]) {
+    x.write("Reader.md", link);
+    await expect(undo(x.home, String(created.change_id), false)).rejects.toMatchObject({
+      status: "conflict",
+    });
+    expect(existsSync(join(x.vault, "Projects/kite/Notes/Target.md"))).toBe(true);
+  }
+});
+
+it("blocks undo that would remove only the linked heading, even when the note remains", async () => {
+  const x = await writing();
+  const first = await x.apply(create("Target", "元の段落"));
+  const update = await x.apply({
+    ...(await x.target(String(first.id))),
+    action: "update",
+    reason: "説明追加",
+    edits: [replace("元の段落", "元の段落\n\n## Part\n後から追加 ^detail")],
+  });
+  for (const link of ["[[Target#Part|参照]]", "[[Target#^detail]]"]) {
+    x.write("Link.md", link);
+    await expect(undo(x.home, String(update.change_id), false)).rejects.toMatchObject({
+      status: "conflict",
+    });
+  }
+  x.write("Link.md", "[[Target]]");
+  expect(await undo(x.home, String(update.change_id), false)).toMatchObject({ status: "preview" });
+});
 
 const scope = "Projects/kite";
 async function edited() {

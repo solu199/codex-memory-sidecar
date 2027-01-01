@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { clients, ensure, Fault, isClient, type Client } from "../core/protocol.js";
-import { initializeHistory, vaultArgs as gitArgs } from "../git/vault.js";
+import { initializeHistory, vaultArgs as gitArgs, vaultExcludes } from "../git/vault.js";
 import { git, inspect } from "../git/run.js";
 import {
   directory,
@@ -21,6 +21,7 @@ import {
 } from "../scope/path.js";
 import {
   fullRef,
+  projectIdentity,
   settings,
   validBranch,
   validId,
@@ -29,7 +30,7 @@ import {
   type Settings,
   type Project,
 } from "../state/config.js";
-import { exclusive, writeJson } from "../state/files.js";
+import { exclusive, readOptional, writeJson } from "../state/files.js";
 import { expireSessions, getSession } from "../state/session.js";
 import { profilePlan, readTools } from "./profiles.js";
 import { registrations } from "./registrations.js";
@@ -159,21 +160,7 @@ async function initialize(opt: Options, dist: string, access: "read" | "write" =
     git(home, ["init", "--quiet", "--bare", "--initial-branch=main", config.git_dir]);
     git(home, [...gitArgs(config), "config", "core.bare", "false"]);
     git(home, [...gitArgs(config), "config", "core.autocrlf", "false"]);
-    writeFileSync(
-      join(config.git_dir, "info", "exclude"),
-      [
-        ".obsidian/",
-        ".trash/",
-        ".*",
-        "/Projects/*/Index.md",
-        "Handoffs/",
-        "*.tmp",
-        "*.lock",
-        "*.sqlite*",
-        "*.db",
-        "",
-      ].join("\n"),
-    );
+    writeFileSync(join(config.git_dir, "info", "exclude"), vaultExcludes);
     mkdirSync(join(vault, "Projects"), { recursive: true });
     prepareScope(config, "Shared", false);
     initializeHistory(home, config);
@@ -202,6 +189,68 @@ function selectedClients(input: string | undefined, old?: Project): Client[] {
   );
   return list;
 }
+// Unbinding keeps the project directory and history. A name alone is
+// insufficient to attach them to a new checkout, even with --yes.
+const ownerFile = (home: string, id: string) => join(home, "unbound-" + id + ".json");
+export function canClaim(home: string, config: Config, id: string, common: string) {
+  if (!validId(id) || config.projects.some((p) => p.id === id)) return false;
+  const marker = ownerFile(home, id);
+  if (existsSync(marker)) {
+    const owner = readOptional<{ owner: string }>(marker)?.owner;
+    return !!owner && projectIdentity(common, owner) === owner;
+  }
+  return !existsSync(join(config.vault_path, "Projects", id));
+}
+
+// Shared by bind and the setup wizard, including previews before a Vault exists.
+export function planProject(
+  config: Config,
+  home: string,
+  loc: ReturnType<typeof inspect>,
+  opt: Options,
+) {
+  const existing = config.projects.find((p) => p.git_common_dir === loc.common);
+  ensure(
+    ![config.vault_path, config.git_dir, home].some(
+      (p) => overlaps(p, loc.tree) || overlaps(p, loc.common),
+    ),
+    "開発案件と保存先が重複しています。",
+  );
+  const id =
+    opt.project ??
+    existing?.id ??
+    basename(loc.tree)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+  ensure(validId(id), "--project に英小文字・数字・ハイフンの案件名を指定してください。");
+  ensure(!existing || id === existing.id, "登録済みの案件名を変更できません。");
+  ensure(!config.projects.some((p) => p !== existing && p.id === id), "この案件名は使用中です。");
+  ensure(
+    existing || canClaim(home, config, id, loc.common),
+    "以前の記憶が残っています。別のプロジェクト名を選んでください。",
+  );
+  const identity = projectIdentity(loc.common, existing?.git_identity);
+  ensure(identity, "Git 管理領域を識別できません。");
+  ensure(
+    !existing?.git_identity || existing.git_identity === identity,
+    "同じ場所に別のリポジトリがあります。以前の登録を解除し、別名で登録してください。",
+  );
+  const project = {
+    id,
+    git_common_dir: loc.common,
+    git_identity: identity,
+    default_branch: branchFor(loc.tree, loc.ref, opt["default-branch"] ?? existing?.default_branch),
+    allowed_clients: selectedClients(opt.clients, existing),
+    shared_read: opt["shared-read"] ?? existing?.shared_read ?? false,
+    shared_write: opt["shared-write"] ?? existing?.shared_write ?? false,
+  };
+  ensure(
+    !project.shared_write || project.shared_read,
+    "共通への書き込みには読み取り許可が必要です。",
+  );
+  return project;
+}
 export async function bind(command: "bind" | "unbind", path: string, opt: Options) {
   const s = settings(opt.home);
   const { config, home } = s;
@@ -214,41 +263,10 @@ export async function bind(command: "bind" | "unbind", path: string, opt: Option
     project = existing;
   } else {
     requireStorage(s);
-    ensure(
-      ![config.vault_path, config.git_dir, home].some(
-        (p) => overlaps(p, loc.tree) || overlaps(p, loc.common),
-      ),
-      "開発案件と保存先が重複しています。",
-    );
-    const id =
-      opt.project ??
-      existing?.id ??
-      basename(loc.tree)
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "");
-    ensure(validId(id), "--project に英小文字・数字・ハイフンの案件名を指定してください。");
-    ensure(!existing || id === existing.id, "登録済みの案件名を変更できません。");
-    ensure(!config.projects.some((p) => p !== existing && p.id === id), "この案件名は使用中です。");
-    project = {
-      id,
-      git_common_dir: loc.common,
-      default_branch: branchFor(
-        loc.tree,
-        loc.ref,
-        opt["default-branch"] ?? existing?.default_branch,
-      ),
-      allowed_clients: selectedClients(opt.clients, existing),
-      shared_read: opt["shared-read"] ?? existing?.shared_read ?? false,
-      shared_write: opt["shared-write"] ?? existing?.shared_write ?? false,
-    };
-    ensure(
-      !project.shared_write || project.shared_read,
-      "共通への書き込みには読み取り許可が必要です。",
-    );
+    project = planProject(config, home, loc, opt);
     if (JSON.stringify(existing) === JSON.stringify(project)) {
       ensure(
-        plainDirectory(config.vault_path, "Projects", id, "Notes"),
+        plainDirectory(config.vault_path, "Projects", project.id, "Notes"),
         "登録済みの Notes がありません。",
       );
       return { status: "unchanged", project };
@@ -263,7 +281,18 @@ export async function bind(command: "bind" | "unbind", path: string, opt: Option
   if (!opt.yes) return { status: "preview", ...details };
   return exclusive(join(home, "settings.lock"), () => {
     sameConfig(s);
-    if (!removing) prepareScope(config, "Projects/" + project.id, true);
+    if (removing) writeJson(ownerFile(home, project.id), { owner: project.git_identity ?? null });
+    else {
+      ensure(
+        existing || canClaim(home, config, project.id, loc.common),
+        "保存先が変化しました。もう一度確認してください。",
+      );
+      ensure(
+        project.git_identity === projectIdentity(loc.common, project.git_identity),
+        "Git 管理領域が変化しました。",
+      );
+      prepareScope(config, "Projects/" + project.id, true);
+    }
     writeJson(configFile(home), next);
     expireSessions(settings(home), Date.now());
     // The epoch already invalidates them, including during concurrent reads.
@@ -318,7 +347,8 @@ export function doctor(home: string) {
     enabled: p.allowed_clients,
     available:
       !!plainDirectory(config.vault_path, "Projects", p.id, "Notes") &&
-      existsSync(p.git_common_dir),
+      !!p.git_identity &&
+      p.git_identity === projectIdentity(p.git_common_dir, p.git_identity),
   }));
   return {
     status: projects.every((p) => p.available) ? "ok" : "unavailable",

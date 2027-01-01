@@ -1,7 +1,7 @@
 import { type Client, unavailable, unbound } from "../core/protocol.js";
 import { hash } from "../core/text.js";
 import { type Location, inspect, headLabel } from "../git/run.js";
-import { type Project, type Settings } from "../state/config.js";
+import { projectIdentity, type Project, type Settings } from "../state/config.js";
 import { directory, overlaps } from "./path.js";
 
 export interface Binding {
@@ -15,7 +15,11 @@ export function lookup(settings: Settings, client: Client, location: Location): 
   const project = settings.config.projects.find(
     (p) => p.git_common_dir === location.common && p.allowed_clients.includes(client),
   );
-  if (!project) unbound();
+  if (
+    !project?.git_identity ||
+    project.git_identity !== projectIdentity(location.common, project.git_identity)
+  )
+    unbound();
   const { vault_path, git_dir } = settings.config;
   if ([settings.home, vault_path, git_dir].some((p) => overlaps(p, location.tree))) unbound();
   try {

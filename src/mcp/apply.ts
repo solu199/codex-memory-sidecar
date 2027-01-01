@@ -22,7 +22,7 @@ import { current, type Catalog } from "../vault/scan.js";
 import { validateApply, type Apply } from "./apply-schema.js";
 import { changeHandoff } from "./handoff.js";
 import { propose } from "./propose.js";
-import type { ReadService } from "./reads.js";
+import { requireReadable, type ReadService } from "./reads.js";
 
 function changed(): never {
   throw new Fault(
@@ -159,6 +159,8 @@ export class ApplyService {
         if (old && old.id !== note.id) id_map[old.id] = note.id;
         if (view.duplicates.has(note.id) || view.notes.some((n) => n !== old && n.id === note.id))
           changed();
+        const remaining = view.notes.filter((n) => n !== old && !others.includes(n));
+        requireReadable(req.context, note, [...remaining, note], now);
         files.push({ path: note.path, before: old?.text ?? null, after: note.text });
         targets.push({
           title: note.title,

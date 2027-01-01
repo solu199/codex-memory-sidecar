@@ -4,7 +4,7 @@ import { Fault, ensure } from "../core/protocol.js";
 import { hash } from "../core/text.js";
 import { blobs } from "../git/verify.js";
 import { initializeHistory, vaultArgs, vaultGit } from "../git/vault.js";
-import type { Settings } from "../state/config.js";
+import type { Config, Settings } from "../state/config.js";
 import { exclusive, readOptional, writeJson } from "../state/files.js";
 import { pendingPath } from "../state/pending.js";
 import { head, commitFiles, touched, saveHuman } from "./log.js";
@@ -107,6 +107,37 @@ export interface Batch {
   recheck: () => Promise<void>;
 }
 export type WriteObserver = (phase: "replaced" | "committed", file: string) => void;
+// A human snapshot can omit untracked files ignored by Git. Never replace
+// or retire a note without its exact original in the parent of the AI commit.
+function checkSnapshot(c: Config, base: string, files: FileEdit[]) {
+  const saved = blobs(
+    c.vault_path,
+    files.map((f) => base + ":" + f.path),
+    vaultArgs(c),
+  );
+  for (const [i, f] of files.entries()) {
+    if (f.before === null ? saved[i] !== undefined : !saved[i]?.equals(Buffer.from(f.before)))
+      throw new Fault(
+        "conflict",
+        "原文を履歴に保存できません。保管庫の Git 除外設定と原本を確認してください。",
+      );
+  }
+  const added = files.filter((f) => f.before === null).map((f) => f.path);
+  // check-ignore reads literal filenames on stdin and rejects Git pathspec
+  // magic. Exit 1 means that none matched. Any actual Git error must stop us.
+  if (
+    added.length &&
+    vaultGit(c, ["--no-literal-pathspecs", "check-ignore", "--stdin", "-z"], {
+      input: added.join("\0") + "\0",
+      allowExitCode: 1,
+    })
+  )
+    throw new Fault(
+      "conflict",
+      "作成先が分離 Git の対象外です。保管庫の除外設定を確認してください。",
+    );
+}
+
 export async function publish(s: Settings, batch: Batch, observe?: WriteObserver) {
   const { scope, change, subject, files, receipt, undo } = batch,
     c = s.config;
@@ -114,6 +145,7 @@ export async function publish(s: Settings, batch: Batch, observe?: WriteObserver
   for (const f of files) checkEdit(c, scope, f);
   await saveHuman(c, scope);
   const base = head(c);
+  checkSnapshot(c, base, files);
   await batch.recheck();
   for (const f of files) checkEdit(c, scope, f);
   const path = pendingPath(s.home);

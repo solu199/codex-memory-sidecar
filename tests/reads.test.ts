@@ -226,6 +226,13 @@ describe("Obsidian to MCP", () => {
       svc.reads.get(svc.resolver.resolve({ context: read.context }), id, Date.now())?.complete,
     ).toBe(false);
   });
+  it("keeps the oversized-note response below the JSON byte limit even with escaped headings", async () => {
+    const x = await fixture();
+    x.write("escaped.md", md("n_00000001", {}, ("## " + "\u0001".repeat(192) + "\n").repeat(68)));
+    const result = await x.service(x.repo).read({ id: "n_00000001" });
+    expect(result).toMatchObject({ status: "too_large", remaining: 4 });
+    expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(65_536);
+  });
   it("pages across hundreds of escaped titles and notices an edit to a read outside the Hook", async () => {
     const x = await fixture();
     for (let i = 0; i < 307; i++)

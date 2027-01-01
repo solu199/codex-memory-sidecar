@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { setup, bind, doctor } from "../src/cli/admin.js";
@@ -147,6 +155,51 @@ describe("empty install and scope registration", () => {
         bind("bind", x.repo, { ...x.config, "default-branch": value }),
       ).rejects.toMatchObject({ status: "rejected" });
     }
+  });
+  it("keeps a retained project's notes out of a different repository using the same name", async () => {
+    const x = await fixture();
+    const other = x.project("different/kite");
+    x.write("決定.md", "前のリポジトリ限定");
+    await bind("unbind", x.repo, x.config);
+    for (const opt of [{ home: x.home }, x.config]) {
+      await expect(bind("bind", other, opt)).rejects.toThrow(/別のプロジェクト名/);
+    }
+    await expect(x.service(other).recall({})).rejects.toMatchObject({ status: "scope_unbound" });
+    await bind("bind", other, { ...x.config, project: "other" });
+    expect((await x.service(other).recall({})).items).toHaveLength(0);
+    expect(await bind("bind", x.repo, x.config)).toMatchObject({ reuse: true });
+    expect((await x.service(x.repo).recall({})).items).toHaveLength(1);
+  });
+  it("does not follow a replacement repository at the same path, before or after unbinding", async () => {
+    const x = await fixture();
+    x.write("前の案件.md", "別のクローンからは読めない");
+    const old = join(x.root, "退避");
+    renameSync(x.repo, old);
+    const replacement = x.project();
+    const reader = x.service(replacement);
+    const check = async () => {
+      await expect(reader.recall({})).rejects.toMatchObject({ status: "scope_unbound" });
+      const hook = execFileSync(
+        process.execPath,
+        [join(dist, "hook.js"), "--client", "codex", "--home", x.home],
+        {
+          cwd: replacement,
+          shell: false,
+          windowsHide: true,
+          input: JSON.stringify(start(replacement)),
+          encoding: "utf8",
+        },
+      );
+      expect(hook).toBe("");
+      await expect(bind("bind", replacement, x.config)).rejects.toMatchObject({
+        status: "rejected",
+      });
+    };
+    await check();
+    await bind("unbind", replacement, x.config);
+    await check();
+    await bind("bind", replacement, { ...x.config, project: "replacement" });
+    expect((await reader.recall({})).items).toHaveLength(0);
   });
   it("unbind removes references and preserves notes and history even across rebind", async () => {
     const x = await fixture();

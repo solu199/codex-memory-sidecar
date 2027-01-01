@@ -8,6 +8,7 @@ import { directory, localAbsolute, overlaps, slash } from "../scope/path.js";
 export interface Project {
   id: string;
   git_common_dir: string;
+  git_identity?: string;
   default_branch: string;
   allowed_clients: Client[];
   shared_read: boolean;
@@ -49,6 +50,18 @@ export function validBranch(value: string) {
 export function fullRef(branch: string) {
   return branch.startsWith("refs/remotes/") ? branch : "refs/heads/" + branch;
 }
+// The same filesystem path can later hold an unrelated clone. Worktrees
+// share the identity of their common .git directory, across branch changes.
+export function projectIdentity(common: string, known?: string) {
+  const stat = statSync(common, { bigint: true, throwIfNoEntry: false });
+  if (!stat?.isDirectory() || !stat.ino) return;
+  // Some Unix filesystems return ctime instead of a creation timestamp.
+  // Keep the chosen identity stable as Git updates the directory metadata.
+  const key = (birth: bigint) => hash([common, stat.dev, stat.ino, birth].join("\0"));
+  if (process.platform !== "win32" && (stat.birthtimeNs === stat.ctimeNs || known === key(0n)))
+    return key(0n);
+  return key(stat.birthtimeNs);
+}
 const storedPath = (value: unknown): value is string =>
   typeof value === "string" && localAbsolute(value) && slash(resolve(value)) === value;
 export function validate(config: unknown): asserts config is Config {
@@ -66,7 +79,9 @@ export function validate(config: unknown): asserts config is Config {
   for (const row of config.projects) {
     if (
       !record(row) ||
-      Object.keys(row).length !== 6 ||
+      Object.keys(row).length !== (row.git_identity === undefined ? 6 : 7) ||
+      (row.git_identity !== undefined &&
+        (typeof row.git_identity !== "string" || !/^[a-f0-9]{64}$/.test(row.git_identity))) ||
       typeof row.id !== "string" ||
       !validId(row.id) ||
       !storedPath(row.git_common_dir) ||

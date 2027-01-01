@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ensure } from "../core/protocol.js";
 import { type Config } from "../state/config.js";
@@ -6,6 +6,24 @@ import { directory, slash } from "../scope/path.js";
 import { git } from "./run.js";
 
 export const identity = { "user.name": "Memory Sidecar", "user.email": "memory-sidecar@localhost" };
+// Match DB files, never a Markdown filename such as app.sqlite.md. Only
+// upgrade the exact, previously generated list. Keep user exclusions intact.
+const oldExcludes = [
+  ".obsidian/",
+  ".trash/",
+  ".*",
+  "/Projects/*/Index.md",
+  "Handoffs/",
+  "*.tmp",
+  "*.lock",
+  "*.sqlite*",
+  "*.db",
+  "",
+].join("\n");
+export const vaultExcludes = oldExcludes
+  .replace("Handoffs/", "/Projects/*/Handoffs/")
+  .replace("*.sqlite*", "*.sqlite\n*.sqlite-wal\n*.sqlite-shm\n*.sqlite3");
+
 export function isolatedFlags(config: Config) {
   return [
     "-c",
@@ -41,6 +59,8 @@ export function checkVault(home: string, c: Config) {
 // or the first authorized change. No identity is written in a source project.
 export function initializeHistory(home: string, c: Config) {
   checkVault(home, c);
+  const exclude = join(c.git_dir, "info", "exclude");
+  if (readFileSync(exclude, "utf8") === oldExcludes) writeFileSync(exclude, vaultExcludes);
   const local = vaultGit(c, ["config", "--local", "--list"]).split(/\r?\n/);
   for (const [name, value] of Object.entries(identity)) {
     if (!local.includes(name + "=" + value))

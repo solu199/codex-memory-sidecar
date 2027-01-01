@@ -19,6 +19,7 @@ function gitPath() {
 
 interface Options {
   optional?: boolean;
+  allowExitCode?: number;
   timeout?: number;
   input?: string | Buffer;
   maxBuffer?: number;
@@ -59,7 +60,7 @@ export function gitBytes(cwd: string, args: string[], options: Options = {}) {
       cause: new Error("git: " + (code ?? "spawn")),
     });
   }
-  if (result.status !== 0) {
+  if (result.status !== 0 && result.status !== options.allowExitCode) {
     if (options.optional) return Buffer.alloc(0);
     // Redact paths, arguments and raw stderr even in a diagnostic cause.
     const operation = args.find((s) => /^[a-z]+(?:-[a-z]+)*$/.test(s));
