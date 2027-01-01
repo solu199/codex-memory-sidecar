@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 398 642" width="398" height="642" role="img" aria-labelledby="title desc" xml:lang="ja">
+  <title id="title">ノートから新しいチャットへ</title>
+  <desc id="desc">プレビューに使うポートと理由を記録。質問に合うノートを Hook が提示し、AI が MCP から原文を読み、番号と理由を答えます。</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, "Noto Sans JP", sans-serif; fill: #18283f }
+    .step { font-weight: 700; fill: #fff; text-anchor: middle }
+    .title { font-weight: 700 }
+    .line { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2.5 }
+  </style>
+  <rect width="100%" height="100%" rx="18" fill="#F1F4F9"/>
+  <g transform="translate(12 14)">
+    <rect x="0" y="0" width="374" height="194" rx="15" fill="#fff" stroke="#D8E0EB"/>
+    <circle cx="34" cy="28" r="16" fill="#6543BC"/>
+    <text x="34" y="34" font-size="19" class="step">1</text>
+    <text x="61" y="35" font-size="20" class="title">ノートに残す</text>
+    <text x="61" y="57" font-size="14" style="fill:#6543BC;font-weight:600">Obsidian  /  Markdown</text>
+    <rect x="18" y="71" width="338" height="105" rx="10" fill="#F6F3FE"/>
+    <path class="line" d="M36 82h10l6 6v13H36z M46 82v6h6 M40 92h7 M40 96h5" stroke="#6543BC"/>
+    <text x="62" y="98" font-size="17" style="fill:#6543BC;font-weight:700">プレビューのポート.md</text>
+    <path class="line" d="M36 111h302" stroke="#E4DDF8"/>
+    <text x="36" y="136" font-size="17">プレビューは 4319 番。</text>
+    <text x="36" y="161" font-size="17">4173 番は決済モック用。</text>
+  </g>
+  <g transform="translate(12 224)">
+    <rect x="0" y="0" width="374" height="194" rx="15" fill="#fff" stroke="#D8E0EB"/>
+    <circle cx="34" cy="28" r="16" fill="#176A84"/>
+    <text x="34" y="34" font-size="19" class="step">2</text>
+    <text x="61" y="35" font-size="20" class="title">質問に合う候補を選ぶ</text>
+    <text x="61" y="57" font-size="14" style="fill:#176A84;font-weight:600">Memory Sidecar  /  Hook</text>
+    <rect x="18" y="70" width="338" height="36" rx="10" fill="#EDF2F7"/>
+    <text x="187" y="94" font-size="18" text-anchor="middle" class="title">プレビューは何番？</text>
+    <rect x="18" y="115" width="338" height="34" rx="8" fill="#E6F5FC" stroke="#A2D4E5"/>
+    <path class="line" d="M34 132l5 5 11 -12" stroke="#176A84"/>
+    <text x="61" y="138" font-size="17" style="fill:#176A84;font-weight:700">プレビューのポート</text>
+    <text x="61" y="175" font-size="16" style="fill:#606F81">リリースの手順</text>
+    <circle cx="42" cy="169" r="6" fill="none" stroke="#93A0B5" stroke-width="2"/>
+  </g>
+  <g transform="translate(12 434)">
+    <rect x="0" y="0" width="374" height="194" rx="15" fill="#fff" stroke="#D8E0EB"/>
+    <circle cx="34" cy="28" r="16" fill="#116751"/>
+    <text x="34" y="34" font-size="19" class="step">3</text>
+    <text x="61" y="35" font-size="20" class="title">原文を読んで答える</text>
+    <text x="61" y="57" font-size="14" style="fill:#116751;font-weight:600">AI  /  MCP</text>
+    <rect x="18" y="71" width="338" height="105" rx="10" fill="#E9F8F1"/>
+    <text x="36" y="106" font-size="25" style="fill:#116751;font-weight:700">4319 番です。</text>
+    <text x="36" y="136" font-size="17">4173 番は決済モックが</text>
+    <text x="36" y="161" font-size="17">使っているためです。</text>
+  </g>
+    <path class="line" d="M199 205v14m-6 -5 6 6 6 -6" stroke="#486079"/>
+    <path class="line" d="M199 415v14m-6 -5 6 6 6 -6" stroke="#486079"/>
+</svg>

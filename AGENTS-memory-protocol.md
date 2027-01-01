@@ -1,5 +1,7 @@
 # AGENTS memory protocol template
 
+> 0.x の旧版向け資料です。1.x の導入は [README](README.md) を参照してください。
+
 この文書は、個人利用・ローカル運用の `codex-memory-sidecar` を Codex/AGENTS 系の作業手順へ組み込むためのテンプレートです。必要に応じて各プロジェクトの `AGENTS.md` に貼り付けるか、このファイルを参照してください。
 
 ## 基本方針

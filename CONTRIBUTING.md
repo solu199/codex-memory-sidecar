@@ -12,36 +12,24 @@ Codex Memory Sidecar への変更は、Issue起点で小さく進めます。ポ
 
 ## ローカル確認
 
-基本確認:
+Node.js 26 と Git を用意し、次を実行します。
 
 ```powershell
-npm install
-npm run build
+npm ci --ignore-scripts
+npm run format:check
+npm run typecheck
+npm run lint
 npm test
-npm run smoke:mcp
-npm run smoke:practical
 ```
 
-Ollama を使う追加確認:
-
-```powershell
-npm run smoke:ollama
-```
-
-Ollamaなしで確認したい場合:
-
-```powershell
-$env:CODEX_MEMORY_EMBEDDING_MODE = "off"
-npm run smoke:mcp
-```
+`npm test` はビルドと、合成ノート・一時リポジトリでの結合テストを含みます。実機疎通は製品ごとに隔離した設定と試験専用 Vault で行います。個人の設定、実データ、認証情報を試験に流用しません。
 
 ## 変更時の注意
 
+- Hook の専用入口には MCP SDK、CLI、設定併合処理、編集用パーサーを追加しません。
+- MCP の起動経路を変えたらビルドし直し、新しいサーバーで確認します。
 - README、Issue、PR、コミットメッセージは日本語を基本にします。
-- MCP tool、起動経路、Dashboard の挙動を変えた場合は、ビルド後にMCP serverの再起動が必要です。
-- READMEと `AGENTS-memory-protocol.md` は、メモリ運用ルールを変えた時に一緒に確認します。
-- Dashboardの表示が更新されない場合は、古いプロセスやポート再利用を疑ってください。
-- `data/`、`.env`、実DB、バックアップ、秘密情報はコミットしません。
+- Vault、外部 Git、設定、一時参照、旧 DB、バックアップ、認証情報をコミットしません。
 
 ## PR前チェック
 
