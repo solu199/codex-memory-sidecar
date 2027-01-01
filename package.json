@@ -13,12 +13,17 @@
   "files": [
     "dist",
     "skills",
+    "docs/README.md",
+    "docs/v1",
     "README.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
     "LICENSE"
   ],
   "scripts": {
     "benchmark": "npm run build && node scripts/benchmark.mjs",
     "build": "node scripts/build.mjs",
+    "package:windows": "npm run build && node scripts/package-windows.mjs",
     "typecheck": "tsc --noEmit",
     "pretest": "npm run build",
     "test": "vitest run",

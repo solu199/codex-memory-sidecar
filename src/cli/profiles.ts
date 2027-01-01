@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { ensure, Fault, type Client } from "../core/protocol.js";
 import { token } from "../core/text.js";
-import { contains, plannedDir, slash } from "../scope/path.js";
+import { contains, localAbsolute, plannedDir, slash } from "../scope/path.js";
 import { conflict, hookSettings, mcpJson, mcpToml } from "./merge-settings.js";
 import { registrations } from "./registrations.js";
 
@@ -27,6 +27,7 @@ function paths(profile: string, client: Client) {
   const claude = claudeHome || join(root, ".claude");
   const ag = join(root, ".gemini", "config");
   const dir = { codex, "claude-code": claude, antigravity: ag }[client];
+  ensure(localAbsolute(dir), "製品設定の保存先は絶対パスで指定してください。");
   const hooks = join(dir, client === "claude-code" ? "settings.json" : "hooks.json");
   const mcp =
     client === "codex"
@@ -90,10 +91,23 @@ function write(path: string, after: string | null, before: string | null) {
     rmSync(temp, { force: true });
   }
 }
-function plan(client: Client, profile: string, home: string, dist: string, access: Access) {
+// The Windows wizard previews from a temporary package, then registers the stable paths.
+interface InstallTarget {
+  executable: string;
+  dist: string;
+  keepAccess: boolean;
+}
+function plan(
+  client: Client,
+  profile: string,
+  home: string,
+  dist: string,
+  access: Access,
+  install?: InstallTarget,
+) {
   const files: FilePlan[] = [];
   const target = paths(profile, client);
-  const def = registrations(home, dist, access)[client];
+  const def = registrations(home, install?.dist ?? dist, access, install?.executable)[client];
   const hooks = content(target.hooks),
     server = content(target.mcp, client === "codex");
   const h = hookSettings(hooks.source, client, def);
@@ -103,7 +117,7 @@ function plan(client: Client, profile: string, home: string, dist: string, acces
     if (before !== after) files.push({ path, before, after });
   }
   queue(target.hooks, hooks.before, hooks.bom + h.text);
-  queue(target.mcp, server.before, server.bom + m.text);
+  if (!install?.keepAccess || !m.present) queue(target.mcp, server.before, server.bom + m.text);
   let skills = 0;
   for (const [i, path] of target.files.entries()) {
     const source = read(join(dist, "..", "skills", skillNames[i], "SKILL.md"));
@@ -139,8 +153,9 @@ export function profilePlan(
   home: string,
   dist: string,
   access: Access,
+  install?: InstallTarget,
 ) {
-  const plans = selected.map((client) => plan(client, profile, home, dist, access));
+  const plans = selected.map((client) => plan(client, profile, home, dist, access, install));
   const files = plans.flatMap((p) => p.files);
   return {
     summary: plans.map((p) => p.report),

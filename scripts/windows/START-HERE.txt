@@ -1,0 +1,18 @@
+Memory Sidecar  |  Windows x64
+
+1. ZIP を「すべて展開」したフォルダで Memory-Sidecar-Setup.exe をダブルクリックします。
+2. 使う AI を選び、Git プロジェクトのフォルダを画面にドロップします。
+3. 「設定を確認する」で保管庫・変更先・権限を確認し、「この内容で設定する」を押します。
+4. 製品を再起動して、登録したフォルダで新しいチャットを始めます。
+   Codex では、完了画面に表示された実行先の Hook 3 件を確認して信頼してください。
+
+Git と、コミットが 1 件以上あるローカルリポジトリが必要です。
+Node.js は同梱しています。Obsidian は任意です。
+ノートを保存するには「Notes を開く」を使います。秘密情報は書かないでください。
+旧版の DB は移行しません。0.x の登録は手動で確認してください。
+
+接続テスト・製品別ガイド
+https://github.com/solu199/codex-memory-sidecar/blob/main/docs/v1/windows.md
+
+公式の配布元と ZIP の SHA-256
+https://github.com/solu199/codex-memory-sidecar/releases

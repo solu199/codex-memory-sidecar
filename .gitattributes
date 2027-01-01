@@ -4,3 +4,5 @@ scripts/*.mjs text eol=lf
 package*.json text eol=lf
 skills/** text eol=lf
 vitest.config.ts text eol=lf
+Setup.cmd text eol=crlf
+scripts/windows/** text eol=lf

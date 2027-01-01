@@ -3,8 +3,13 @@ import { clients, ensure } from "../core/protocol.js";
 import { slash } from "../scope/path.js";
 
 // Generate exact commands without opening any client settings.
-export function registrations(home: string, dist: string, access: "read" | "write" = "read") {
-  const node = slash(process.execPath);
+export function registrations(
+  home: string,
+  dist: string,
+  access: "read" | "write" = "read",
+  executable = process.execPath,
+) {
+  const node = slash(executable);
   const hook = slash(join(dist, "hook.js"));
   const mcp = slash(join(dist, "mcp.js"));
   const targets = {
