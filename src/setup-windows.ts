@@ -13,7 +13,7 @@ import {
 import { basename, delimiter, dirname, join, relative, resolve } from "node:path";
 import { homedir } from "node:os";
 import { wizard, type Selection } from "./cli/wizard.js";
-import { skillNames } from "./cli/profiles.js";
+import { installationDir, skillNames } from "./cli/profiles.js";
 import { ensure, Fault } from "./core/protocol.js";
 import { localAbsolute, plannedDir, real, slash } from "./scope/path.js";
 import { stateHome } from "./state/config.js";
@@ -66,7 +66,7 @@ function installedRuntime(program: string) {
   );
 }
 function deploy(program: string) {
-  const parent = dirname(program);
+  const parent = dirname(resolve(program));
   mkdirSync(parent, { recursive: true });
   const temp = mkdtempSync(join(parent, ".setup-"));
   try {
@@ -93,8 +93,9 @@ async function start() {
     !process.env.MEMORY_SIDECAR_HOME || localAbsolute(process.env.MEMORY_SIDECAR_HOME),
     "MEMORY_SIDECAR_HOME は絶対パスで指定してください。",
   );
-  const program = resolve(root, "Programs/MemorySidecar/node_modules/codex-memory-sidecar");
-  ensure(plannedDir(program) === slash(program), "本体の保存先にリンクがあります。");
+  const program = installationDir(
+    resolve(root, "Programs/MemorySidecar/node_modules/codex-memory-sidecar"),
+  );
   const executable = installedRuntime(program);
   return wizard(input, {
     profile: homedir(),

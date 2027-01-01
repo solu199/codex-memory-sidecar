@@ -2,7 +2,15 @@
 // to the installer. Never use the CI runner's personal client configuration.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  realpathSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import process from "node:process";
@@ -98,7 +106,7 @@ try {
   assert.equal(plan.products.length, 3);
   assert(!existsSync(plan.home) && !existsSync(plan.program) && !existsSync(plan.vault));
   for (const path of [plan.home, plan.program, plan.vault, plan.executable, ...plan.files])
-    assert(resolve(path).startsWith(resolve(profile) + "\\"));
+    assert(resolve(path).startsWith(realpathSync.native(profile) + "\\"));
   assert.equal(callSetup({}, { ...request, confirm: plan.stamp }).status, "applied");
   assert.equal(callSetup().changed, false);
   const cli = join(plan.program, "dist/cli.js");

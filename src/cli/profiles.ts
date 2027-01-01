@@ -19,22 +19,35 @@ export const readTools = ["memory_recall", "memory_search", "memory_read"];
 export const allTools = [...readTools, "memory_apply"];
 type FilePlan = { path: string; before: string | null; after: string };
 export type Access = "read" | "write";
+// Windows can supply the same folder in DOS 8.3 and long forms. Resolve
+// that spelling difference without accepting a symlink or a junction.
+export function installationDir(path: string) {
+  ensure(localAbsolute(path), "保存先は絶対パスで指定してください。");
+  const canonical = plannedDir(path);
+  if (canonical !== slash(resolve(path))) {
+    for (let dir = resolve(path); dir !== dirname(dir); dir = dirname(dir))
+      ensure(
+        !lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink(),
+        "保存先にリンクがあります。",
+      );
+  }
+  return canonical;
+}
 function paths(profile: string, client: Client) {
   const root = plannedDir(profile);
-  const personal = slash(resolve(homedir())) === root;
+  const personal = plannedDir(homedir()) === root;
   const codex = (personal && process.env.CODEX_HOME) || join(root, ".codex");
   const claudeHome = personal && process.env.CLAUDE_CONFIG_DIR;
   const claude = claudeHome || join(root, ".claude");
   const ag = join(root, ".gemini", "config");
-  const dir = { codex, "claude-code": claude, antigravity: ag }[client];
-  ensure(localAbsolute(dir), "製品設定の保存先は絶対パスで指定してください。");
+  const dir = installationDir({ codex, "claude-code": claude, antigravity: ag }[client]);
   const hooks = join(dir, client === "claude-code" ? "settings.json" : "hooks.json");
   const mcp =
     client === "codex"
-      ? join(codex, "config.toml")
+      ? join(dir, "config.toml")
       : client === "claude-code"
-        ? join(claudeHome || root, ".claude.json")
-        : join(ag, "mcp_config.json");
+        ? join(claudeHome ? dir : root, ".claude.json")
+        : join(dir, "mcp_config.json");
   // Both tested Codex CLIs discover skills in CODEX_HOME even with an
   // isolated Windows profile. Do not duplicate an existing user skill.
   const skills = join(dir, "skills");

@@ -1,6 +1,7 @@
-import { existsSync, readFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { installationDir } from "../src/cli/profiles.js";
 import { wizard, type Selection, type Target } from "../src/cli/wizard.js";
 import { settings } from "../src/state/config.js";
 import { slash } from "../src/scope/path.js";
@@ -32,6 +33,18 @@ function lab() {
 }
 const read = (p: string) => readFileSync(p, "utf8");
 describe("Windows setup — same CLI rules, no typing required", () => {
+  it("normalizes Windows aliases without letting an existing directory link redirect an installation", () => {
+    const x = lab();
+    const real = join(x.root, "Existing Folder");
+    mkdirSync(real);
+    const link = join(x.root, "junction");
+    symlinkSync(real, link, process.platform === "win32" ? "junction" : "dir");
+    expect(() => installationDir(join(link, "fresh"))).toThrow(/リンク/);
+    if (process.platform === "win32")
+      expect(installationDir(join(x.root, "EXISTING FOLDER", "fresh"))).toBe(
+        slash(join(real, "fresh")),
+      );
+  });
   it("previews all three clients without creating storage; installs stable paths with read-only access", async () => {
     const x = lab();
     const input: Selection = {
